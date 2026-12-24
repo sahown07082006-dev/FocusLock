@@ -1,0 +1,198 @@
+package com.shawon.focuslock.features.home.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.time.TimeUtils
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun CustomDurationDialog(
+    input: String,
+    onInputChange: (String) -> Unit,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val parsed = input.toIntOrNull()
+    val valid = parsed != null && parsed in 1..4320
+    val multiDayPresets = listOf(180, 720, 1440, 2880, 4320)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FocusRadius.modal),
+        containerColor = FocusTheme.palette.surface,
+        title = {
+            Text(
+                text = "Custom duration",
+                style = MaterialTheme.typography.titleLarge,
+                color = FocusTheme.palette.textPrimary,
+            )
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        if (it.length <= 4) onInputChange(it.filter { ch -> ch.isDigit() })
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(FocusRadius.md),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("Minutes (1–4320)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = FocusTheme.palette.accent,
+                        unfocusedBorderColor = FocusTheme.palette.surfaceStroke,
+                        focusedLabelColor = FocusTheme.palette.accent,
+                        unfocusedLabelColor = FocusTheme.palette.textMuted,
+                        focusedTextColor = FocusTheme.palette.textPrimary,
+                        unfocusedTextColor = FocusTheme.palette.textPrimary,
+                        cursorColor = FocusTheme.palette.accent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    multiDayPresets.forEach { preset ->
+                        val selected = parsed == preset
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .background(
+                                    if (selected) FocusTheme.palette.accentSoft
+                                    else FocusTheme.palette.surfaceElevated,
+                                )
+                                .clickable { onInputChange(preset.toString()) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = TimeUtils.formatDurationMinutes(preset),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) FocusTheme.palette.accent else FocusTheme.palette.textPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { parsed?.let(onConfirm) }) {
+                Text(
+                    text = "Set",
+                    color = if (valid) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = FocusTheme.palette.textSecondary)
+            }
+        },
+    )
+}
+
+@Composable
+fun LongSessionConfirmDialog(
+    selectedMinutes: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
+    val endLabel = SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault()).format(Date(endWall))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FocusRadius.modal),
+        containerColor = FocusTheme.palette.surface,
+        title = {
+            Text(
+                text = "Start long session?",
+                style = MaterialTheme.typography.titleLarge,
+                color = FocusTheme.palette.textPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "${TimeUtils.formatDurationMinutes(selectedMinutes)} • Ends $endLabel",
+                style = MaterialTheme.typography.bodyMedium,
+                color = FocusTheme.palette.textSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Start", color = FocusTheme.palette.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = FocusTheme.palette.textSecondary)
+            }
+        },
+    )
+}
+
+@Composable
+fun ProtectionDisabledWarningDialog(
+    onEnableProtection: () -> Unit,
+    onStartTimerOnly: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FocusRadius.modal),
+        containerColor = FocusTheme.palette.surface,
+        title = {
+            Text(
+                text = "Protection is off",
+                style = MaterialTheme.typography.titleLarge,
+                color = FocusTheme.palette.textPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "Distracting apps will not be blocked until Accessibility or Usage Access is enabled.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = FocusTheme.palette.textSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onEnableProtection) {
+                Text("Enable", color = FocusTheme.palette.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onStartTimerOnly) {
+                Text("Timer only", color = FocusTheme.palette.textSecondary)
+            }
+        },
+    )
+}

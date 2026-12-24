@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">FocusLock</string>
+    <string name="accessibility_service_description">Detects which app is currently in the foreground during an active FocusLock session so selected distracting apps can be redirected back to your focus screen. FocusLock does not read screen text, collect personal data, or send any information over the internet.</string>
+</resources>

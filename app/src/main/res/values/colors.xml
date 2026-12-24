@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="surface_bg">#FF101714</color>
+    <color name="surface_card">#FF18211B</color>
+    <color name="accent_sage">#FFA5D6AE</color>
+    <color name="accent_orange">#FFA5D6AE</color>
+</resources>

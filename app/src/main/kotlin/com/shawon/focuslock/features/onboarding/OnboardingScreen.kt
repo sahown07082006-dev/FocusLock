@@ -1,0 +1,207 @@
+package com.shawon.focuslock.features.onboarding
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusSpacing
+import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.designsystem.PrimaryActionButton
+import com.shawon.focuslock.core.designsystem.SecondaryActionButton
+import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.LocalTourController
+import com.shawon.focuslock.core.guidance.TourId
+import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.FocusGoal
+import com.shawon.focuslock.domain.model.ProtectionHealth
+
+@Composable
+fun OnboardingScreen(
+    selectedGoal: FocusGoal,
+    allowedCount: Int,
+    protectionHealth: ProtectionHealth,
+    resumeRefreshTick: Int,
+    onSelectGoal: (FocusGoal) -> Unit,
+    onOpenEssentialAppsPicker: () -> Unit,
+    onRefreshPermissions: () -> Unit,
+    onComplete: (startFirstSession: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val tour = LocalTourController.current
+    var page by remember { mutableIntStateOf(0) }
+    val totalPages = 6
+
+    LaunchedEffect(resumeRefreshTick) {
+        onRefreshPermissions()
+    }
+
+    LaunchedEffect(page) {
+        if (page != 4) {
+            tour?.dismissTourOnNavigation()
+        }
+    }
+
+    BackHandler(enabled = page > 0 && tour?.activeTour == null) { page -= 1 }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { onRefreshPermissions() }
+
+    val motionMs = if (FocusTheme.animationsEnabled) 200 else 0
+
+    Scaffold(
+        containerColor = FocusTheme.palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FocusTheme.palette.background)
+                    .statusBarsPadding()
+                    .padding(horizontal = FocusSpacing.screenHorizontal, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (i in 0 until totalPages) {
+                        Box(
+                            modifier = Modifier
+                                .height(5.dp)
+                                .width(if (i == page) 22.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (i <= page) FocusTheme.palette.accent
+                                    else FocusTheme.palette.surfaceElevated,
+                                ),
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (page == 4) {
+                        HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ONBOARDING_PERMISSIONS) })
+                    }
+                    if (page < totalPages - 1) {
+                        TextButton(onClick = { onComplete(false) }) {
+                            Text("Skip", color = FocusTheme.palette.textSecondary)
+                        }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FocusTheme.palette.background)
+                    .navigationBarsPadding(),
+            ) {
+                FocusDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FocusSpacing.screenHorizontal, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (page) {
+                        0 -> PrimaryActionButton(text = "Get started", onClick = { page = 1 })
+                        totalPages - 1 -> {
+                            PrimaryActionButton(
+                                text = "Start first session",
+                                icon = AppIcons.Play,
+                                onClick = { onComplete(true) },
+                            )
+                            SecondaryActionButton(
+                                text = "Explore FocusLock",
+                                onClick = { onComplete(false) },
+                            )
+                        }
+                        else -> {
+                            PrimaryActionButton(
+                                text = if (page == 4) "Continue" else "Next",
+                                onClick = { page += 1 },
+                            )
+                            SecondaryActionButton(
+                                text = "Back",
+                                onClick = { page -= 1 },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                fadeIn(tween(motionMs)) togetherWith fadeOut(tween(motionMs))
+            },
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            label = "onboardingPage",
+        ) { currentPage ->
+            when (currentPage) {
+                0 -> WelcomePage()
+                1 -> FocusGoalPage(selectedGoal = selectedGoal, onSelectGoal = onSelectGoal)
+                2 -> EssentialAppsPage(allowedCount = allowedCount, onOpenPicker = onOpenEssentialAppsPicker)
+                3 -> HowProtectionWorksPage()
+                4 -> PermissionSetupPage(
+                    health = protectionHealth,
+                    onRequestNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            PermissionManager.openNotificationSettings(context)
+                        }
+                    },
+                    onOpenAccessibility = { PermissionManager.openAccessibilitySettings(context) },
+                    onOpenOverlay = { PermissionManager.openOverlaySettings(context) },
+                    onOpenUsageAccess = { PermissionManager.openUsageAccessSettings(context) },
+                    onOpenExactAlarm = { PermissionManager.openExactAlarmSettings(context) },
+                )
+                else -> ReadyPage(
+                    selectedGoal = selectedGoal,
+                    allowedCount = allowedCount,
+                    health = protectionHealth,
+                )
+            }
+        }
+    }
+}

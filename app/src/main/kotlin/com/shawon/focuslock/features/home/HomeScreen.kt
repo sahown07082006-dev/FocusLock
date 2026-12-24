@@ -1,0 +1,687 @@
+package com.shawon.focuslock.features.home
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusCard
+import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusLockBrandMark
+import com.shawon.focuslock.core.designsystem.FocusMotion
+import com.shawon.focuslock.core.designsystem.FocusProgressRing
+import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.FocusSpacing
+import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.designsystem.PrimaryActionButton
+import com.shawon.focuslock.core.designsystem.SecondaryActionButton
+import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.LocalTourController
+import com.shawon.focuslock.core.guidance.TourId
+import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.data.cache.InstalledAppsRepository
+import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
+import com.shawon.focuslock.domain.model.ProtectionHealth
+import com.shawon.focuslock.domain.model.ProtectionStatus
+import com.shawon.focuslock.features.home.components.AnalogTickRuler
+import com.shawon.focuslock.features.home.components.CustomDurationDialog
+import com.shawon.focuslock.features.home.components.LongSessionConfirmDialog
+import com.shawon.focuslock.features.home.components.ProtectionDisabledWarningDialog
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+
+@Composable
+fun HomeScreen(
+    defaultDurationMinutes: Int,
+    allowedCount: Int,
+    hapticsEnabled: Boolean,
+    protectionHealth: ProtectionHealth,
+    sessionSnapshot: ActiveSessionSnapshot,
+    todayMinutes: Int = 0,
+    dailyGoalMinutes: Int = 60,
+    currentStreakDays: Int = 0,
+    allowedPackages: Set<String> = emptySet(),
+    installedAppsRepository: InstalledAppsRepository? = null,
+    onStartSession: (Int) -> Unit,
+    onResumeRecovered: () -> Unit,
+    onDismissRecovered: () -> Unit,
+    onEditEssentials: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenProtectionHealth: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val animationsEnabled = FocusTheme.animationsEnabled
+    val tour = LocalTourController.current
+
+    var selectedMinutes by remember(defaultDurationMinutes) {
+        mutableIntStateOf(defaultDurationMinutes.coerceIn(5, 4320))
+    }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var showCustomDialog by remember { mutableStateOf(false) }
+    var showLongSessionConfirm by remember { mutableStateOf(false) }
+    var showProtectionWarning by remember { mutableStateOf(false) }
+    var customInput by remember { mutableStateOf(selectedMinutes.toString()) }
+
+    val latestMinutes by rememberUpdatedState(selectedMinutes)
+    val latestHaptics by rememberUpdatedState(hapticsEnabled)
+    val dialScale = remember { Animatable(1f) }
+
+    val dateLabel = remember {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    }
+
+    val presets = listOf(15, 30, 45, 60)
+    val initialTickIdx = ((defaultDurationMinutes.coerceIn(5, 120) - 5) / 5).coerceIn(0, 23)
+    val rulerState = rememberLazyListState(initialFirstVisibleItemIndex = initialTickIdx)
+
+    val snappedTickMinutes by remember {
+        derivedStateOf {
+            val info = rulerState.layoutInfo
+            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            val closest = info.visibleItemsInfo.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - center)
+            }
+            closest?.let { ((it.index + 1) * 5).coerceIn(5, 120) }
+        }
+    }
+
+    LaunchedEffect(snappedTickMinutes, rulerState.isScrollInProgress) {
+        val snapped = snappedTickMinutes
+        if (!isProgrammaticScroll && rulerState.isScrollInProgress && snapped != null && snapped != selectedMinutes) {
+            selectedMinutes = snapped
+            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    fun scrollRulerTo(minutes: Int) {
+        val idx = ((minutes.coerceIn(5, 120) - 5) / 5).coerceIn(0, 23)
+        scope.launch {
+            isProgrammaticScroll = true
+            try {
+                rulerState.animateScrollToItem(idx)
+            } finally {
+                isProgrammaticScroll = false
+            }
+        }
+    }
+
+    fun launchWithPulse(minutes: Int) {
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (!animationsEnabled) {
+            onStartSession(minutes)
+            return
+        }
+        scope.launch {
+            dialScale.animateTo(0.95f, tween(90, easing = FocusMotion.Easing))
+            dialScale.animateTo(1f, tween(90, easing = FocusMotion.Easing))
+            onStartSession(minutes)
+        }
+    }
+
+    fun triggerStart() {
+        when {
+            selectedMinutes > 120 -> showLongSessionConfirm = true
+            protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> showProtectionWarning = true
+            else -> launchWithPulse(selectedMinutes)
+        }
+    }
+
+    val safeGoal = dailyGoalMinutes.coerceAtLeast(1)
+    val goalProgress = (todayMinutes.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f)
+    val goalPercent = (goalProgress * 100f).toInt().coerceIn(0, 100)
+    val ringPreviewProgress = (selectedMinutes.coerceIn(1, 120) / 120f).coerceIn(0.04f, 1f)
+    val timerPreviewText = if (selectedMinutes < 100) {
+        String.format(Locale.US, "%02d:00", selectedMinutes)
+    } else {
+        TimeUtils.formatDurationMinutes(selectedMinutes)
+    }
+
+    val pillTint = when {
+        protectionHealth.status.isFullyProtected -> FocusTheme.palette.success
+        protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> FocusTheme.palette.danger
+        else -> FocusTheme.palette.warning
+    }
+    val pillBg = when {
+        protectionHealth.status.isFullyProtected -> FocusTheme.palette.successSoft
+        protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> FocusTheme.palette.dangerSoft
+        else -> FocusTheme.palette.warningSoft
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FocusLockBrandMark(size = 28.dp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "FocusLock",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FocusTheme.palette.textMuted,
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusPill(
+                    label = when {
+                        protectionHealth.status.isFullyProtected -> "Protected"
+                        protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> "Off"
+                        else -> "Limited"
+                    },
+                    tint = pillTint,
+                    background = pillBg,
+                    icon = if (protectionHealth.status.isFullyProtected) AppIcons.ShieldCheck else AppIcons.Warning,
+                    onClick = onOpenProtectionHealth,
+                    modifier = Modifier.tourTarget(tour, "home_protection_pill"),
+                )
+                HelpIconButton(onClick = { tour?.openHelpMenu(TourId.HOME) })
+            }
+        }
+
+        if (sessionSnapshot.needsRecovery && sessionSnapshot.record != null) {
+            Spacer(Modifier.height(FocusSpacing.md))
+            FocusCard(
+                padding = FocusSpacing.md,
+                containerColor = FocusTheme.palette.warningSoft,
+                strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
+            ) {
+                Text(
+                    text = "Interrupted session",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = FocusTheme.palette.textPrimary,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = sessionSnapshot.interruptionNotice
+                        ?: "${TimeUtils.formatCountdown(sessionSnapshot.remainingMillis)} remaining",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+                Spacer(Modifier.height(FocusSpacing.md))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryActionButton(
+                        text = "Resume",
+                        onClick = onResumeRecovered,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SecondaryActionButton(
+                        text = "Finish",
+                        onClick = onDismissRecovered,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(FocusSpacing.section))
+
+        FocusProgressRing(
+            progress = ringPreviewProgress,
+            size = 228.dp,
+            strokeWidth = 9.dp,
+            indicatorColor = FocusTheme.palette.accent,
+            showThumb = selectedMinutes <= 120,
+            modifier = Modifier
+                .tourTarget(tour, "home_dial")
+                .graphicsLayer {
+                    scaleX = dialScale.value
+                    scaleY = dialScale.value
+                }
+                .clip(CircleShape)
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { scrollRulerTo(latestMinutes) },
+                    ) { change, _ ->
+                        change.consume()
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = change.position.x - cx
+                        val dy = change.position.y - cy
+                        if (dx * dx + dy * dy < 900f) return@detectDragGestures
+                        var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
+                        if (deg < 0.0) deg += 360.0
+                        val raw = ((deg / 360.0) * 120.0).roundToInt().coerceIn(5, 120)
+                        val snapped = (((raw + 2) / 5) * 5).coerceIn(5, 120)
+                        if (snapped != latestMinutes) {
+                            selectedMinutes = snapped
+                            if (latestHaptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                }
+                .clickable {
+                    customInput = selectedMinutes.toString()
+                    showCustomDialog = true
+                },
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = AppIcons.Leaf,
+                    contentDescription = null,
+                    tint = FocusTheme.palette.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = timerPreviewText,
+                    style = if (timerPreviewText.length > 5) {
+                        MaterialTheme.typography.displayMedium
+                    } else {
+                        MaterialTheme.typography.displayLarge
+                    },
+                    color = FocusTheme.palette.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Focus time",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(FocusSpacing.section))
+
+        PrimaryActionButton(
+            text = "Start Focus",
+            icon = AppIcons.Play,
+            onClick = { triggerStart() },
+            enabled = !sessionSnapshot.needsRecovery,
+            modifier = Modifier.tourTarget(tour, "home_start"),
+        )
+
+        Spacer(Modifier.height(FocusSpacing.lg))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .tourTarget(tour, "home_presets"),
+            verticalArrangement = Arrangement.spacedBy(FocusSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                presets.forEach { preset ->
+                    DurationPresetChip(
+                        value = "${preset}m",
+                        selected = selectedMinutes == preset,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedMinutes = preset
+                            scrollRulerTo(preset)
+                        },
+                    )
+                }
+                DurationPresetChip(
+                    value = "Custom",
+                    selected = selectedMinutes !in presets,
+                    modifier = Modifier.weight(1.18f),
+                    onClick = {
+                        customInput = selectedMinutes.toString()
+                        showCustomDialog = true
+                    },
+                )
+            }
+
+            AnalogTickRuler(
+                rulerState = rulerState,
+                selectedMinutes = selectedMinutes,
+                onTickTap = { minutes ->
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    selectedMinutes = minutes
+                    scrollRulerTo(minutes)
+                },
+            )
+        }
+
+        Spacer(Modifier.height(FocusSpacing.lg))
+
+        FocusCard(
+            padding = 14.dp,
+            modifier = Modifier.tourTarget(tour, "home_today_progress"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FocusProgressRing(
+                    progress = goalProgress,
+                    size = 44.dp,
+                    strokeWidth = 4.dp,
+                    ambientGlow = false,
+                ) {
+                    Text(
+                        text = "$goalPercent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Today's progress",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                    Text(
+                        text = "${TimeUtils.formatDurationMinutes(todayMinutes)} / ${TimeUtils.formatDurationMinutes(safeGoal)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(FocusRadius.pill))
+                        .background(FocusTheme.palette.accentSoft)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Flame,
+                        contentDescription = null,
+                        tint = FocusTheme.palette.accent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "${currentStreakDays}d",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FocusTheme.palette.accent,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(FocusSpacing.sm))
+
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "home_essentials"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onEditEssentials)
+                    .padding(horizontal = FocusSpacing.lg, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Essential apps",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (allowedPackages.isNotEmpty() && installedAppsRepository != null) {
+                        EssentialAppIconsRow(
+                            packages = allowedPackages,
+                            installedAppsRepository = installedAppsRepository,
+                        )
+                    } else {
+                        Text(
+                            text = if (allowedCount == 0) "Calls & system only" else "$allowedCount allowed",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = FocusTheme.palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = AppIcons.ChevronRight,
+                    contentDescription = "Edit essentials",
+                    tint = FocusTheme.palette.textMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            if (!protectionHealth.status.isFullyProtected) {
+                FocusDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenProtectionHealth)
+                        .padding(horizontal = FocusSpacing.lg, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(pillTint),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = protectionHealth.headline,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = AppIcons.ChevronRight,
+                        contentDescription = "Open protection",
+                        tint = FocusTheme.palette.textMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(FocusSpacing.lg))
+    }
+
+    if (showCustomDialog) {
+        CustomDurationDialog(
+            input = customInput,
+            onInputChange = { customInput = it },
+            onConfirm = { value ->
+                selectedMinutes = value
+                showCustomDialog = false
+                if (value <= 120) scrollRulerTo(value)
+            },
+            onDismiss = { showCustomDialog = false },
+        )
+    }
+
+    if (showLongSessionConfirm) {
+        LongSessionConfirmDialog(
+            selectedMinutes = selectedMinutes,
+            onConfirm = {
+                showLongSessionConfirm = false
+                if (protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED) {
+                    showProtectionWarning = true
+                } else {
+                    launchWithPulse(selectedMinutes)
+                }
+            },
+            onDismiss = { showLongSessionConfirm = false },
+        )
+    }
+
+    if (showProtectionWarning) {
+        ProtectionDisabledWarningDialog(
+            onEnableProtection = {
+                showProtectionWarning = false
+                onOpenProtectionHealth()
+            },
+            onStartTimerOnly = {
+                showProtectionWarning = false
+                launchWithPulse(selectedMinutes)
+            },
+            onDismiss = { showProtectionWarning = false },
+        )
+    }
+}
+
+@Composable
+private fun DurationPresetChip(
+    value: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val duration = FocusMotion.duration(FocusMotion.FAST_MS, FocusTheme.animationsEnabled)
+    val bg by animateColorAsState(
+        targetValue = if (selected) FocusTheme.palette.accentSoft else FocusTheme.palette.surface,
+        animationSpec = tween(duration, easing = FocusMotion.Easing),
+        label = "presetBg",
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (selected) FocusTheme.palette.accent else FocusTheme.palette.surfaceStroke.copy(alpha = 0.8f),
+        animationSpec = tween(duration, easing = FocusMotion.Easing),
+        label = "presetStroke",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
+        animationSpec = tween(duration, easing = FocusMotion.Easing),
+        label = "presetText",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(FocusRadius.md))
+            .background(bg)
+            .border(BorderStroke(1.dp, stroke), RoundedCornerShape(FocusRadius.md))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun EssentialAppIconsRow(
+    packages: Set<String>,
+    installedAppsRepository: InstalledAppsRepository,
+) {
+    val preview = remember(packages) { packages.sorted().take(4) }
+    val remaining = (packages.size - preview.size).coerceAtLeast(0)
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        preview.forEach { pkg ->
+            var icon by remember(pkg) {
+                mutableStateOf<ImageBitmap?>(installedAppsRepository.getCachedIcon(pkg))
+            }
+            if (icon == null) {
+                LaunchedEffect(pkg) {
+                    icon = installedAppsRepository.loadIcon(pkg)
+                }
+            }
+            val bmp = icon
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(FocusTheme.palette.surfaceElevated),
+                )
+            }
+        }
+        if (remaining > 0) {
+            Box(
+                modifier = Modifier
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(FocusTheme.palette.surfaceElevated)
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "+$remaining",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            }
+        }
+    }
+}

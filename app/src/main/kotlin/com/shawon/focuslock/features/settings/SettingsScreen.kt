@@ -1,0 +1,322 @@
+package com.shawon.focuslock.features.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.shawon.focuslock.admin.DeviceAdminHelper
+import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusCard
+import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusListRow
+import com.shawon.focuslock.core.designsystem.FocusMotion
+import com.shawon.focuslock.core.designsystem.FocusSpacing
+import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.designsystem.FocusTopBar
+import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.LocalTourController
+import com.shawon.focuslock.core.guidance.TourId
+import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.permissions.OemGuidanceProvider
+import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.ProtectionHealth
+import com.shawon.focuslock.domain.model.UserPreferences
+import com.shawon.focuslock.session.CommitmentLockState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private enum class SettingsPage(val title: String, val icon: ImageVector) {
+    PROTECTION("Protection", AppIcons.ShieldCheck),
+    STRICT_MODE("Strict Mode", AppIcons.Lock),
+    FOCUS("Focus", AppIcons.Timer),
+    ROUTINES("Routines", AppIcons.Routine),
+    APPEARANCE("Appearance", AppIcons.Palette),
+    PRIVACY_DATA("Privacy & Data", AppIcons.Database),
+    ABOUT("About", AppIcons.Info),
+}
+
+@Composable
+fun SettingsScreen(
+    prefs: UserPreferences,
+    protectionHealth: ProtectionHealth,
+    lockState: CommitmentLockState = CommitmentLockState(),
+    resumeRefreshTick: Int = 0,
+    onUpdatePrefs: ((UserPreferences) -> UserPreferences) -> Unit,
+    onStealthModeChanged: () -> Unit = {},
+    onEditEssentials: () -> Unit,
+    onRefreshHealth: () -> Unit,
+    onExportBackupJson: () -> String,
+    onImportBackupJson: (String) -> Result<String>,
+    onDeleteAllData: () -> Unit,
+    onRestartOnboarding: () -> Unit,
+) {
+    val context = LocalContext.current
+    val tour = LocalTourController.current
+    val oemGuidance = remember { OemGuidanceProvider.getGuidance() }
+    var activePageName by rememberSaveable { mutableStateOf<String?>(null) }
+    val activePage = activePageName?.let { name -> SettingsPage.entries.firstOrNull { it.name == name } }
+
+    var adminActive by remember { mutableStateOf(false) }
+    var showOemDialog by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+    var showRestoreDialog by remember { mutableStateOf(false) }
+    var restoreInput by remember { mutableStateOf("") }
+    var backupStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+
+    LaunchedEffect(resumeRefreshTick) {
+        adminActive = withContext(Dispatchers.IO) { DeviceAdminHelper.isAdminActive(context) }
+    }
+
+    LaunchedEffect(activePageName) {
+        tour?.dismissTourOnNavigation()
+    }
+
+    BackHandler(enabled = activePage != null && tour?.activeTour == null) {
+        activePageName = null
+    }
+
+    val motionEnabled = FocusTheme.animationsEnabled
+
+    AnimatedContent(
+        targetState = activePage,
+        transitionSpec = {
+            FocusMotion.drillDownTransition(
+                goingDeeper = targetState != null,
+                enabled = motionEnabled,
+            )
+        },
+        modifier = Modifier.fillMaxSize(),
+        label = "settingsPage",
+    ) { page ->
+        if (page != null) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                FocusTopBar(
+                    title = page.title,
+                    onBack = { activePageName = null },
+                    trailing = {
+                        HelpIconButton(
+                            onClick = { tour?.openHelpMenu(TourId.SETTINGS) },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    },
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.sm),
+                ) {
+                    when (page) {
+                        SettingsPage.PROTECTION -> ProtectionSettingsPage(
+                            context = context,
+                            health = protectionHealth,
+                            adminActive = adminActive,
+                            oemGuidance = oemGuidance,
+                            onAdminDeactivated = { adminActive = false },
+                            onRefreshHealth = onRefreshHealth,
+                            onShowOemGuide = { showOemDialog = true },
+                        )
+                        SettingsPage.STRICT_MODE -> StrictModeSettingsPage(
+                            prefs = prefs,
+                            lockState = lockState,
+                            onUpdatePrefs = onUpdatePrefs,
+                            onStealthModeChanged = onStealthModeChanged,
+                        )
+                        SettingsPage.FOCUS -> FocusSettingsPage(
+                            prefs = prefs,
+                            lockState = lockState,
+                            onUpdatePrefs = onUpdatePrefs,
+                            onEditEssentials = onEditEssentials,
+                        )
+                        SettingsPage.ROUTINES -> RoutinesSettingsPage(
+                            prefs = prefs,
+                            onUpdatePrefs = onUpdatePrefs,
+                        )
+                        SettingsPage.APPEARANCE -> AppearanceSettingsPage(
+                            prefs = prefs,
+                            onUpdatePrefs = onUpdatePrefs,
+                        )
+                        SettingsPage.PRIVACY_DATA -> PrivacyDataSettingsPage(
+                            backupStatus = backupStatus,
+                            dataLocked = lockState.isDestructiveDataLocked,
+                            onCopyBackup = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("FocusLock Backup", onExportBackupJson()))
+                                backupStatus = "Backup copied." to true
+                            },
+                            onOpenRestore = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                restoreInput = if (clip.trim().startsWith("{")) clip else ""
+                                showRestoreDialog = true
+                            },
+                            onRestartOnboarding = onRestartOnboarding,
+                            onOpenDeleteConfirm = {
+                                if (!lockState.isDestructiveDataLocked) {
+                                    showResetConfirm = true
+                                }
+                            },
+                        )
+                        SettingsPage.ABOUT -> AboutSettingsPage()
+                    }
+                    Spacer(Modifier.height(FocusSpacing.lg))
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(FocusSpacing.md),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = AppIcons.Settings,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.textPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Settings",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = FocusTheme.palette.textPrimary,
+                        )
+                    }
+                    HelpIconButton(onClick = { tour?.openHelpMenu(TourId.SETTINGS) })
+                }
+
+                FocusCard(padding = 0.dp) {
+                    SettingsPage.entries.forEachIndexed { idx, item ->
+                        val statusTint = if (item == SettingsPage.PROTECTION && !protectionHealth.status.isFullyProtected) {
+                            FocusTheme.palette.warning
+                        } else {
+                            FocusTheme.palette.accent
+                        }
+                        FocusListRow(
+                            title = item.title,
+                            icon = item.icon,
+                            iconTint = statusTint,
+                            onClick = { activePageName = item.name },
+                            modifier = Modifier.tourTarget(tour, "settings_row_${item.name}"),
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (item == SettingsPage.STRICT_MODE && lockState.isStrictModeLocked) {
+                                        StatusPill(
+                                            label = "Locked",
+                                            tint = FocusTheme.palette.accent,
+                                            background = FocusTheme.palette.accentSoft,
+                                            icon = AppIcons.Lock,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Icon(
+                                        imageVector = AppIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = FocusTheme.palette.textMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                        )
+                        if (idx < SettingsPage.entries.lastIndex) {
+                            FocusDivider(horizontalPadding = FocusSpacing.lg)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(FocusSpacing.sm))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "FocusLock • v1.0",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FocusTheme.palette.textMuted,
+                    )
+                }
+                Spacer(Modifier.height(FocusSpacing.xs))
+            }
+        }
+    }
+
+    if (showRestoreDialog) {
+        RestoreBackupDialog(
+            input = restoreInput,
+            onInputChange = { restoreInput = it },
+            onConfirm = {
+                val result = onImportBackupJson(restoreInput.trim())
+                backupStatus = result.fold(
+                    onSuccess = { it to true },
+                    onFailure = { (it.message ?: "Invalid backup JSON.") to false },
+                )
+                showRestoreDialog = false
+            },
+            onDismiss = { showRestoreDialog = false },
+        )
+    }
+
+    if (showOemDialog) {
+        OemGuidanceDialog(
+            guidance = oemGuidance,
+            onOpenBattery = {
+                showOemDialog = false
+                PermissionManager.openBatteryOptimizationSettings(context)
+            },
+            onOpenAppInfo = {
+                showOemDialog = false
+                PermissionManager.openAppInfoSettings(context)
+            },
+            onDismiss = { showOemDialog = false },
+        )
+    }
+
+    if (showResetConfirm) {
+        DeleteDataConfirmDialog(
+            onConfirm = {
+                showResetConfirm = false
+                if (!lockState.isDestructiveDataLocked) {
+                    onDeleteAllData()
+                }
+            },
+            onDismiss = { showResetConfirm = false },
+        )
+    }
+}

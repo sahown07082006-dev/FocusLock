@@ -1,0 +1,70 @@
+package com.shawon.focuslock.blocking
+
+enum class BlockDecision {
+    ALLOW,
+    BLOCK,
+    EXEMPT,
+    UNKNOWN,
+    PROTECTION_UNAVAILABLE,
+}
+
+data class BlockEvaluationInput(
+    val sessionActive: Boolean,
+    val foregroundPackage: String?,
+    val ownPackageName: String,
+    val allowedPackages: Set<String>,
+    val launcherPackages: Set<String>,
+    val emergencyPackages: Set<String>,
+    val systemExemptPackages: Set<String>,
+    val protectionAvailable: Boolean,
+    val blockSettingsInStrictMode: Boolean = false,
+)
+
+object BlockDecisionEngine {
+
+    val SETTINGS_PACKAGES = setOf(
+        "com.android.settings",
+        "com.google.android.settings.intelligence",
+        "com.samsung.android.settings",
+        "com.samsung.android.lool",
+        "com.miui.securitycenter",
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.iqoo.secure",
+        "com.vivo.permissionmanager",
+        "com.huawei.systemmanager",
+        "com.oneplus.security",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.oplus.packageinstaller",
+        "com.transsion.phonemaster",
+    )
+
+    fun evaluate(input: BlockEvaluationInput): BlockDecision {
+        if (!input.sessionActive) return BlockDecision.ALLOW
+
+        val pkg = input.foregroundPackage?.trim()
+        if (pkg.isNullOrEmpty()) return BlockDecision.UNKNOWN
+
+        if (pkg == input.ownPackageName) return BlockDecision.EXEMPT
+        if (pkg in input.emergencyPackages) return BlockDecision.EXEMPT
+        if (pkg in input.launcherPackages) return BlockDecision.EXEMPT
+
+        val isSettings = pkg in SETTINGS_PACKAGES
+        if (isSettings) {
+            return if (input.blockSettingsInStrictMode) {
+                if (input.protectionAvailable) BlockDecision.BLOCK else BlockDecision.PROTECTION_UNAVAILABLE
+            } else {
+                BlockDecision.EXEMPT
+            }
+        }
+
+        if (pkg in input.systemExemptPackages) return BlockDecision.EXEMPT
+        if (pkg in input.allowedPackages) return BlockDecision.ALLOW
+        if (!input.protectionAvailable) return BlockDecision.PROTECTION_UNAVAILABLE
+
+        return BlockDecision.BLOCK
+    }
+}

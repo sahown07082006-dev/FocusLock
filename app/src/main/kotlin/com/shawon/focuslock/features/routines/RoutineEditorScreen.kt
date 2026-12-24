@@ -1,0 +1,542 @@
+package com.shawon.focuslock.features.routines
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusCard
+import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusListRow
+import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.FocusSpacing
+import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.designsystem.FocusTopBar
+import com.shawon.focuslock.core.designsystem.PrimaryActionButton
+import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.LocalTourController
+import com.shawon.focuslock.core.guidance.SettingInfoIconButton
+import com.shawon.focuslock.core.guidance.TourId
+import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.Routine
+import com.shawon.focuslock.scheduler.routines.RoutineOverlapWarning
+import java.util.UUID
+
+data class RoutineEditorDraft(
+    val id: String = UUID.randomUUID().toString(),
+    val isNew: Boolean = true,
+    val name: String = "Morning Focus",
+    val startHour: Int = 9,
+    val startMinute: Int = 0,
+    val durationMinutes: Int = 45,
+    val repeatDays: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val enabled: Boolean = true,
+    val allowedPackages: Set<String> = emptySet(),
+    val lastTriggeredDayKey: String? = null,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val lockedUntilWallMs: Long? = null,
+) {
+    fun isLocked(nowWallMs: Long = System.currentTimeMillis()): Boolean =
+        false // TEMP_UNLOCK
+
+    fun toRoutine(): Routine = Routine(
+        id = id,
+        name = name.trim().ifBlank { "Focus Routine" },
+        startHour = startHour.coerceIn(0, 23),
+        startMinute = startMinute.coerceIn(0, 59),
+        durationMinutes = durationMinutes.coerceIn(5, 720),
+        repeatDays = repeatDays.ifEmpty { setOf(1, 2, 3, 4, 5) },
+        enabled = if (isLocked()) true else enabled,
+        allowedPackages = allowedPackages,
+        lastTriggeredDayKey = lastTriggeredDayKey,
+        createdAtMs = createdAtMs,
+        lockedUntilWallMs = lockedUntilWallMs,
+    )
+
+    companion object {
+        fun fromRoutine(routine: Routine) = RoutineEditorDraft(
+            id = routine.id,
+            isNew = false,
+            name = routine.name,
+            startHour = routine.startHour,
+            startMinute = routine.startMinute,
+            durationMinutes = routine.durationMinutes,
+            repeatDays = routine.repeatDays,
+            enabled = routine.enabled,
+            allowedPackages = routine.allowedPackages,
+            lastTriggeredDayKey = routine.lastTriggeredDayKey,
+            createdAtMs = routine.createdAtMs,
+            lockedUntilWallMs = routine.lockedUntilWallMs,
+        )
+    }
+}
+
+@Composable
+fun RoutineEditorScreen(
+    draft: RoutineEditorDraft,
+    overlaps: List<RoutineOverlapWarning>,
+    onDraftChange: (RoutineEditorDraft) -> Unit,
+    onPickAllowedApps: () -> Unit,
+    onSave: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val tour = LocalTourController.current
+    BackHandler(onBack = onBack)
+    val now = System.currentTimeMillis()
+    val isLocked = !draft.isNew && draft.isLocked(now)
+    val lockRemainingMs = ((draft.lockedUntilWallMs ?: 0L) - now).coerceAtLeast(0L)
+    val nameValid = draft.name.trim().isNotEmpty()
+    val canSave = nameValid && draft.repeatDays.isNotEmpty() && draft.durationMinutes in 5..720
+
+    var pendingLockMinutes by remember { mutableStateOf<Int?>(null) }
+    val lockOptions = listOf(360 to "6h", 1440 to "1d", 4320 to "3d", 10080 to "7d", 21600 to "15d")
+
+    val endTotalMin = (draft.startHour * 60 + draft.startMinute + draft.durationMinutes) % 1440
+    val scheduleSummary = "${TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute)} – ${TimeUtils.formatTimeOfDay(endTotalMin / 60, endTotalMin % 60)}"
+
+    Scaffold(
+        containerColor = FocusTheme.palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.background(FocusTheme.palette.background).statusBarsPadding()) {
+                FocusTopBar(
+                    title = when {
+                        isLocked -> "Locked routine"
+                        draft.isNew -> "New routine"
+                        else -> "Edit routine"
+                    },
+                    onBack = onBack,
+                    trailing = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            StatusPill(
+                                label = scheduleSummary,
+                                tint = FocusTheme.palette.accent,
+                                background = FocusTheme.palette.accentSoft,
+                            )
+                            HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ROUTINE_EDITOR) })
+                        }
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FocusTheme.palette.background)
+                    .navigationBarsPadding()
+                    .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
+            ) {
+                PrimaryActionButton(
+                    text = if (isLocked) "Save lock extension" else "Save routine",
+                    icon = if (isLocked) AppIcons.Lock else AppIcons.Check,
+                    enabled = canSave,
+                    onClick = onSave,
+                )
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(FocusSpacing.md),
+        ) {
+            OutlinedTextField(
+                value = draft.name,
+                onValueChange = { if (!isLocked) onDraftChange(draft.copy(name = it.take(40))) },
+                readOnly = isLocked,
+                enabled = !isLocked,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tourTarget(tour, "routine_name_field"),
+                label = { Text("Routine name") },
+                singleLine = true,
+                isError = !nameValid,
+                supportingText = if (!nameValid) {
+                    { Text("Enter a name", color = FocusTheme.palette.danger) }
+                } else {
+                    null
+                },
+                shape = RoundedCornerShape(FocusRadius.md),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = FocusTheme.palette.accent,
+                    unfocusedBorderColor = FocusTheme.palette.surfaceStroke,
+                    focusedContainerColor = FocusTheme.palette.surface,
+                    unfocusedContainerColor = FocusTheme.palette.surface,
+                    disabledContainerColor = FocusTheme.palette.surface,
+                    disabledBorderColor = FocusTheme.palette.surfaceStroke,
+                    disabledTextColor = FocusTheme.palette.textSecondary,
+                    disabledLabelColor = FocusTheme.palette.textMuted,
+                    focusedLabelColor = FocusTheme.palette.accent,
+                    unfocusedLabelColor = FocusTheme.palette.textMuted,
+                    focusedTextColor = FocusTheme.palette.textPrimary,
+                    unfocusedTextColor = FocusTheme.palette.textPrimary,
+                    cursorColor = FocusTheme.palette.accent,
+                ),
+            )
+
+            FocusCard(
+                padding = 0.dp,
+                modifier = Modifier
+                    .alpha(if (isLocked) 0.65f else 1f)
+                    .tourTarget(tour, "routine_schedule_card"),
+            ) {
+                Column(modifier = Modifier.padding(FocusSpacing.lg)) {
+                    Text(
+                        text = "Start time",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FocusTheme.palette.textMuted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = FocusTheme.palette.accent,
+                        )
+                        if (!isLocked) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TimeAdjustChip("-1h") {
+                                    onDraftChange(draft.copy(startHour = (draft.startHour + 23) % 24))
+                                }
+                                TimeAdjustChip("+1h") {
+                                    onDraftChange(draft.copy(startHour = (draft.startHour + 1) % 24))
+                                }
+                                TimeAdjustChip("+15m") {
+                                    val total = (draft.startHour * 60 + draft.startMinute + 15) % 1440
+                                    onDraftChange(draft.copy(startHour = total / 60, startMinute = total % 60))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+
+                Column(modifier = Modifier.padding(FocusSpacing.lg)) {
+                    Text(
+                        text = "Duration",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FocusTheme.palette.textMuted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = TimeUtils.formatDurationMinutes(draft.durationMinutes),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = FocusTheme.palette.textPrimary,
+                        )
+                        if (!isLocked) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TimeAdjustChip("-15m") {
+                                    onDraftChange(draft.copy(durationMinutes = (draft.durationMinutes - 15).coerceAtLeast(5)))
+                                }
+                                TimeAdjustChip("+15m") {
+                                    onDraftChange(draft.copy(durationMinutes = (draft.durationMinutes + 15).coerceAtMost(720)))
+                                }
+                                TimeAdjustChip("+1h") {
+                                    onDraftChange(draft.copy(durationMinutes = (draft.durationMinutes + 60).coerceAtMost(720)))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+
+                Column(modifier = Modifier.padding(FocusSpacing.lg)) {
+                    Text(
+                        text = "Repeat",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FocusTheme.palette.textMuted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        for (isoDay in 1..7) {
+                            val active = isoDay in draft.repeatDays
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) FocusTheme.palette.accent
+                                        else FocusTheme.palette.surfaceElevated,
+                                    )
+                                    .clickable(enabled = !isLocked) {
+                                        val next = if (active && draft.repeatDays.size > 1) {
+                                            draft.repeatDays - isoDay
+                                        } else {
+                                            draft.repeatDays + isoDay
+                                        }
+                                        onDraftChange(draft.copy(repeatDays = next))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = TimeUtils.dayShortLabel(isoDay),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) FocusTheme.palette.onAccent else FocusTheme.palette.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            FocusCard(
+                padding = 0.dp,
+                modifier = Modifier
+                    .alpha(if (isLocked) 0.65f else 1f)
+                    .tourTarget(tour, "routine_apps_card"),
+            ) {
+                FocusListRow(
+                    title = "Essential apps",
+                    icon = AppIcons.Grid,
+                    onClick = if (isLocked) null else onPickAllowedApps,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SettingInfoIconButton(
+                                onClick = { tour?.showExplanation("focus_essential_apps") },
+                                contentDescriptionText = "About essential apps",
+                            )
+                            Text(
+                                text = if (draft.allowedPackages.isEmpty()) "Default" else "${draft.allowedPackages.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = FocusTheme.palette.textSecondary,
+                            )
+                            if (!isLocked) {
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = FocusTheme.palette.textMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            FocusCard(
+                padding = FocusSpacing.lg,
+                strokeColor = if (draft.isLocked(now)) FocusTheme.palette.accent.copy(alpha = 0.45f) else FocusTheme.palette.surfaceStroke.copy(alpha = 0.75f),
+                modifier = Modifier.tourTarget(tour, "routine_lock_card"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .background(FocusTheme.palette.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Lock,
+                                contentDescription = null,
+                                tint = FocusTheme.palette.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (isLocked) "Routine locked" else "Lock routine",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = FocusTheme.palette.textPrimary,
+                            )
+                            Text(
+                                text = if (draft.isLocked(now)) {
+                                    "${TimeUtils.formatDurationMillisShort(lockRemainingMs)} remaining"
+                                } else {
+                                    "Prevents disabling or deleting until timer ends."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (draft.isLocked(now)) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
+                            )
+                        }
+                    }
+                    if (!isLocked && draft.lockedUntilWallMs != null) {
+                        TextButton(onClick = { onDraftChange(draft.copy(lockedUntilWallMs = null)) }) {
+                            Text("Clear", color = FocusTheme.palette.textSecondary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    lockOptions.forEach { (minutes, label) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .background(FocusTheme.palette.surfaceElevated)
+                                .clickable { pendingLockMinutes = minutes }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (isLocked) "+$label" else label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FocusTheme.palette.textPrimary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (overlaps.isNotEmpty()) {
+                FocusCard(
+                    padding = 14.dp,
+                    containerColor = FocusTheme.palette.warningSoft,
+                    strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
+                ) {
+                    Text(
+                        text = "Schedule overlap",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FocusTheme.palette.warning,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    overlaps.take(3).forEach { w ->
+                        Text(
+                            text = "Overlaps \"${w.secondRoutineName}\" on ${w.dayLabel}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = FocusTheme.palette.textSecondary,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(FocusSpacing.xs))
+        }
+    }
+
+    val confirmMinutes = pendingLockMinutes
+    if (confirmMinutes != null) {
+        AlertDialog(
+            onDismissRequest = { pendingLockMinutes = null },
+            shape = RoundedCornerShape(FocusRadius.modal),
+            containerColor = FocusTheme.palette.surface,
+            title = {
+                Text(
+                    text = if (isLocked) "Extend routine lock?" else "Lock this routine?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = if (isLocked) {
+                        "Adds ${TimeUtils.formatDurationMinutes(confirmMinutes)} to the current lock."
+                    } else {
+                        "For ${TimeUtils.formatDurationMinutes(confirmMinutes)}, this routine stays ON and cannot be edited or deleted."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val base = maxOf(System.currentTimeMillis(), draft.lockedUntilWallMs ?: 0L)
+                    val target = if (isLocked) {
+                        base + confirmMinutes * 60_000L
+                    } else {
+                        System.currentTimeMillis() + confirmMinutes * 60_000L
+                    }
+                    onDraftChange(draft.copy(enabled = true, lockedUntilWallMs = target))
+                    pendingLockMinutes = null
+                }) {
+                    Text("Lock", color = FocusTheme.palette.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLockMinutes = null }) {
+                    Text("Cancel", color = FocusTheme.palette.textSecondary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TimeAdjustChip(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(FocusRadius.sm)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(FocusTheme.palette.surfaceElevated)
+            .border(BorderStroke(0.75.dp, FocusTheme.palette.surfaceStroke), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = FocusTheme.palette.textPrimary,
+        )
+    }
+}
