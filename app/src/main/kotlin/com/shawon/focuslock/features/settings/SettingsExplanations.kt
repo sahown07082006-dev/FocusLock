@@ -234,8 +234,8 @@ object SettingsExplanations {
         SettingExplanation(
             id = "about_check_updates",
             title = "Check for updates",
-            whatItDoes = "Opens your official GitHub Releases page in the phone's browser so you can download newer signed APKs.",
-            requirements = "Adds NO INTERNET permission to FocusLock — your browser performs the lookup while FocusLock stays 100% offline.",
+            whatItDoes = "Checks GitHub Releases inside the app and downloads newer signed APKs directly with live progress.",
+            requirements = "Uses Internet and Install unknown apps permissions only when you tap Check for updates.",
             limitations = "Always install updates signed with the same release keystore so your existing data and locks stay intact.",
         ),
     ).associateBy { it.id }

@@ -83,7 +83,7 @@ val SettingsStringsEn = SettingsStrings(
     deleteDataLocked = "Delete local data (Locked)",
     deleteAllLocalData = "Delete all local data",
     aboutVersionLine = "Version 1.0 • com.shawon.focuslock",
-    aboutOfflineLine = "100% offline • No INTERNET permission • Local-only blocking.",
+    aboutOfflineLine = "Local-only blocking • Internet used only when checking updates.",
     checkForUpdates = "Check for updates",
     replayWelcomeTour = "Replay welcome tour",
 )

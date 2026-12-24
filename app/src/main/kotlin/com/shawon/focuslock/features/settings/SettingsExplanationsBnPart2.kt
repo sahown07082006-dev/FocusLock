@@ -93,8 +93,8 @@ val SettingsExplanationsBnPart2 = listOf(
     SettingExplanation(
         id = "about_check_updates",
         title = "আপডেট যাচাই করুন",
-        whatItDoes = "ব্রাউজারে আপনার অফিশিয়াল GitHub Releases পেজ খোলে, যাতে নতুন স্বাক্ষরিত APK ডাউনলোড করতে পারেন।",
-        requirements = "FocusLock-এ কোনো INTERNET অনুমতি নেই—আপনার ব্রাউজারই পেজ খোলে, ফলে অ্যাপ 100% অফলাইন থাকে।",
+        whatItDoes = "অ্যাপের ভেতর থেকেই GitHub Releases যাচাই করে এবং নতুন স্বাক্ষরিত APK সরাসরি ডাউনলোড ও ইনস্টল করে।",
+        requirements = "কেবল আপডেট যাচাইয়ে ট্যাপ করলেই ইন্টারনেট ও অ্যাপ ইনস্টল অনুমতি ব্যবহৃত হয়।",
         limitations = "আগের ডেটা ও লক অটুট রাখতে সবসময় একই রিলিজ কী-স্টোরে স্বাক্ষরিত আপডেট ইনস্টল করবেন।",
     ),
 )

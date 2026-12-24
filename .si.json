@@ -1,6 +1,6 @@
 {
   "plugin": "org.smartide.plugin.android",
-  "run": "gradle :app:assembleRelease && install-apk app/build/outputs/apk/release/app-release.apk",
+  "run": "gradle :app:assembleRelease --max-workers=1 && install-apk app/build/outputs/apk/release/app-release.apk",
   "intelligence": {
     ".json": {
       "enabled": true,

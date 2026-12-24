@@ -83,7 +83,7 @@ val SettingsStringsBn = SettingsStrings(
     deleteDataLocked = "ডেটা মুছা লক আছে",
     deleteAllLocalData = "সব স্থানীয় ডেটা মুছুন",
     aboutVersionLine = "সংস্করণ 1.0 • com.shawon.focuslock",
-    aboutOfflineLine = "100% অফলাইন • কোনো INTERNET অনুমতি নেই • স্থানীয় ব্লকিং।",
+    aboutOfflineLine = "সম্পূর্ণ স্থানীয় ব্লকিং • ইন্টারনেট কেবল আপডেট যাচাইয়ে ব্যবহৃত হয়।",
     checkForUpdates = "আপডেট যাচাই করুন",
     replayWelcomeTour = "স্বাগতম ট্যুর আবার দেখুন",
 )

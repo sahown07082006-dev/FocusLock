@@ -50,6 +50,12 @@ object SettingsTamperDetector {
         windows: List<AccessibilityWindowInfo>?,
     ): Boolean {
         return evaluatePerWindow(rootInActiveWindow, windows) { snap ->
+            if (snap.anyContains("do you want to update") ||
+                snap.anyContains("update this app") ||
+                snap.anyContains("অ্যাপটি আপডেট")
+            ) {
+                return@evaluatePerWindow false
+            }
             snap.hasFocusLockIdentity && (
                 isDeviceAdminDeactivateScreen(snap) ||
                     isAppInfoOrUninstallDialog(snap) ||

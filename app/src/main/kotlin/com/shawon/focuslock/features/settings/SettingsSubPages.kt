@@ -51,6 +51,7 @@ import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.permissions.OemGuidance
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
 import com.shawon.focuslock.domain.model.AppLanguage
@@ -894,7 +895,10 @@ fun PrivacyDataSettingsPage(
 fun AboutSettingsPage() {
     val context = LocalContext.current
     val tour = LocalTourController.current
-    val st = FocusTheme.strings.settings
+    val strings = FocusTheme.strings
+    val st = strings.settings
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val versionName = remember { AppUpdater.currentVersionName(context) }
 
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
         FocusCard(
@@ -908,7 +912,7 @@ fun AboutSettingsPage() {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = st.aboutVersionLine,
+                text = if (strings.isBangla) "সংস্করণ $versionName • com.shawon.focuslock" else "Version $versionName • com.shawon.focuslock",
                 style = MaterialTheme.typography.bodyMedium,
                 color = FocusTheme.palette.textSecondary,
             )
@@ -927,14 +931,7 @@ fun AboutSettingsPage() {
             FocusListRow(
                 title = st.checkForUpdates,
                 icon = AppIcons.Refresh,
-                onClick = {
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(intent)
-                    }
-                },
+                onClick = { showUpdateDialog = true },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingInfoIconButton(
@@ -963,5 +960,12 @@ fun AboutSettingsPage() {
                 },
             )
         }
+    }
+
+    if (showUpdateDialog) {
+        InAppUpdateDialog(
+            releasesFallbackUrl = GITHUB_RELEASES_URL,
+            onDismiss = { showUpdateDialog = false },
+        )
     }
 }
