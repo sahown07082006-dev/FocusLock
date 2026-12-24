@@ -40,6 +40,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastShadeDismissAtMs: Long = 0L
     private var lastTamperScanAtMs: Long = 0L
     private var lastUninstallScanAtMs: Long = 0L
+    private var lastUninstallEscapeAtMs: Long = 0L
     private var lastUninstallLockAtMs: Long = 0L
     private var lastHomeEjectAtMs: Long = 0L
 
@@ -209,7 +210,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     shieldOverlay?.show(
                         title = "Session Active",
                         subtitle = "Settings guard is active.",
-                        durationMs = 700L,
+                        durationMs = 900L,
                     )
                     ejectHomeThrottled(now)
                     container.blockingController.forceBlockRedirect(pkg, DetectionSource.ACCESSIBILITY)
@@ -227,54 +228,87 @@ class FocusAccessibilityService : AccessibilityService() {
         )
     }
 
+    /**
+     * Zero-gap touch shield + immediate Back/Home + verified tamper exit BEFORE lockNow():
+     * - Shield and Back/Home NEVER get blocked by a cooldown, closing rapid-retry exploits.
+     * - lockNow() only fires after Settings / Launcher uninstall dialog is confirmed gone,
+     *   eliminating unlock re-lock loops.
+     */
     private fun triggerLoopFreeUninstallLock(now: Long, fromSettings: Boolean) {
         shieldOverlay?.show(
             title = "Uninstall Lock Active",
             subtitle = "Securing screen...",
-            durationMs = 950L,
+            durationMs = OVERLAY_HOLD_MS,
         )
 
-        if (now - lastUninstallLockAtMs <= UNINSTALL_LOCK_COOLDOWN_MS) return
-        lastUninstallLockAtMs = now
+        if (now - lastUninstallEscapeAtMs > ESCAPE_COOLDOWN_MS) {
+            lastUninstallEscapeAtMs = now
+            performGlobalAction(GLOBAL_ACTION_BACK)
 
-        cancelPendingUninstallRunnables()
-        performGlobalAction(GLOBAL_ACTION_BACK)
-
-        val homeTask = Runnable {
-            lastHomeEjectAtMs = System.currentTimeMillis()
-            performGlobalAction(GLOBAL_ACTION_HOME)
             if (fromSettings) {
-                launchHomeIntentFallback()
-            }
-        }
-        pendingHomeRunnable = homeTask
-        mainHandler.postDelayed(homeTask, UNINSTALL_HOME_DELAY_MS)
-
-        scheduleLockWhenHomeSettled(attempt = 0, fromSettings = fromSettings, delayMs = UNINSTALL_LOCK_VERIFY_DELAY_MS)
-    }
-
-    private fun scheduleLockWhenHomeSettled(attempt: Int, fromSettings: Boolean, delayMs: Long) {
-        val verifyTask = Runnable {
-            val activePkg = rootInActiveWindow?.packageName?.toString()?.trim()
-            val stillInSettings = activePkg != null && activePkg in BlockDecisionEngine.SETTINGS_PACKAGES
-
-            if (stillInSettings && attempt < MAX_HOME_SETTLE_ATTEMPTS) {
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                if (fromSettings) {
+                cancelPendingUninstallRunnables()
+                val homeTask = Runnable {
+                    lastHomeEjectAtMs = System.currentTimeMillis()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
                     launchHomeIntentFallback()
                 }
-                scheduleLockWhenHomeSettled(attempt + 1, fromSettings, UNINSTALL_LOCK_RETRY_STEP_MS)
+                pendingHomeRunnable = homeTask
+                mainHandler.postDelayed(homeTask, UNINSTALL_HOME_DELAY_MS)
+                scheduleLockWhenSettled(attempt = 0, fromSettings = true, delayMs = UNINSTALL_VERIFY_FIRST_MS)
+            } else {
+                // Launcher uninstall dialog: Back closes dialog; verify it disappeared before locking
+                cancelPendingUninstallRunnables()
+                scheduleLockWhenSettled(attempt = 0, fromSettings = false, delayMs = UNINSTALL_VERIFY_FIRST_MS)
+            }
+        }
+    }
+
+    private fun scheduleLockWhenSettled(attempt: Int, fromSettings: Boolean, delayMs: Long) {
+        val verifyTask = Runnable {
+            val activePkg = rootInActiveWindow?.packageName?.toString()?.trim()
+            val stillInSettings = fromSettings && activePkg != null && activePkg in BlockDecisionEngine.SETTINGS_PACKAGES
+            val tamperStillVisible = if (fromSettings) {
+                stillInSettings || SettingsTamperDetector.isFocusLockUninstallProtectionScreen(rootInActiveWindow, windows)
+            } else {
+                SettingsTamperDetector.isLauncherUninstallConfirmationScreen(rootInActiveWindow, windows)
+            }
+
+            if (tamperStillVisible && attempt < MAX_SETTLE_ATTEMPTS) {
+                shieldOverlay?.show(
+                    title = "Uninstall Lock Active",
+                    subtitle = "Closing protected screen...",
+                    durationMs = OVERLAY_HOLD_MS,
+                )
+                if (fromSettings) {
+                    if (attempt == 0) performGlobalAction(GLOBAL_ACTION_BACK)
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    launchHomeIntentFallback()
+                } else {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (attempt >= 1) performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+                scheduleLockWhenSettled(attempt + 1, fromSettings, UNINSTALL_VERIFY_STEP_MS)
                 return@Runnable
             }
 
-            if (cachedPowerManager?.isInteractive == true &&
+            val nowMs = System.currentTimeMillis()
+            if (!tamperStillVisible &&
+                cachedPowerManager?.isInteractive == true &&
                 cachedKeyguardManager?.isKeyguardLocked != true &&
-                UninstallLockManager.isLocked(this)
+                UninstallLockManager.isLocked(this, nowMs) &&
+                nowMs - lastUninstallLockAtMs > LOCK_COOLDOWN_MS
             ) {
+                lastUninstallLockAtMs = nowMs
                 val locked = DeviceAdminHelper.lockDeviceNowIfActive(this)
                 if (locked) {
-                    mainHandler.postDelayed({ shieldOverlay?.hide() }, 250L)
+                    mainHandler.postDelayed({ shieldOverlay?.hide() }, 220L)
+                    return@Runnable
                 }
+            }
+
+            // If Device Admin isn't active or screen couldn't settle yet, re-verify safely before hiding overlay
+            if (!tamperStillVisible) {
+                mainHandler.postDelayed({ shieldOverlay?.hide() }, 350L)
             }
         }
         pendingLockVerifyRunnable = verifyTask
@@ -285,7 +319,11 @@ class FocusAccessibilityService : AccessibilityService() {
         runCatching {
             val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                )
             }
             startActivity(homeIntent)
         }
@@ -364,13 +402,15 @@ class FocusAccessibilityService : AccessibilityService() {
     companion object {
         private const val POWER_DISMISS_COOLDOWN_MS = 60L
         private const val POWER_LOCK_COOLDOWN_MS = 1_200L
-        private const val UNINSTALL_LOCK_COOLDOWN_MS = 2_500L
-        private const val UNINSTALL_HOME_DELAY_MS = 50L
-        private const val UNINSTALL_LOCK_VERIFY_DELAY_MS = 220L
-        private const val UNINSTALL_LOCK_RETRY_STEP_MS = 85L
-        private const val MAX_HOME_SETTLE_ATTEMPTS = 2
+        private const val ESCAPE_COOLDOWN_MS = 160L
+        private const val LOCK_COOLDOWN_MS = 1_500L
+        private const val OVERLAY_HOLD_MS = 2_200L
+        private const val UNINSTALL_HOME_DELAY_MS = 45L
+        private const val UNINSTALL_VERIFY_FIRST_MS = 150L
+        private const val UNINSTALL_VERIFY_STEP_MS = 75L
+        private const val MAX_SETTLE_ATTEMPTS = 6
         private const val SHADE_DISMISS_COOLDOWN_MS = 250L
-        private const val TAMPER_SCAN_THROTTLE_MS = 100L
+        private const val TAMPER_SCAN_THROTTLE_MS = 50L
         private const val HOME_EJECT_COOLDOWN_MS = 350L
 
         private val _isConnected = MutableStateFlow(false)

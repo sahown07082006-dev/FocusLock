@@ -1,5 +1,6 @@
 package com.shawon.focuslock.blocking
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -13,9 +14,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Zero-permission instant touch-absorbing shield (TYPE_ACCESSIBILITY_OVERLAY).
- * Attaches synchronously in <2ms on tamper detection so a ready thumb can never
- * tap Deactivate / Force Stop / Uninstall while Settings is closing.
+ * Zero-permission touch-absorbing shield (TYPE_ACCESSIBILITY_OVERLAY).
+ * Uses FLAG_NOT_FOCUSABLE without FLAG_NOT_TOUCHABLE so:
+ * 1) 100% of screen touches are swallowed immediately in <2ms.
+ * 2) GLOBAL_ACTION_BACK and rootInActiveWindow continue targeting Settings / Launcher cleanly.
  */
 class UninstallShieldOverlay(private val context: Context) {
 
@@ -30,7 +32,7 @@ class UninstallShieldOverlay(private val context: Context) {
     fun show(
         title: String = "Protection Locked",
         subtitle: String = "Returning to home screen...",
-        durationMs: Long = 950L,
+        durationMs: Long = 2_200L,
     ) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             showNow(title, subtitle, durationMs)
@@ -47,6 +49,7 @@ class UninstallShieldOverlay(private val context: Context) {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun showNow(title: String, subtitle: String, durationMs: Long) {
         val wm = windowManager ?: return
         mainHandler.removeCallbacks(autoHideRunnable)
@@ -65,7 +68,8 @@ class UninstallShieldOverlay(private val context: Context) {
             val pad = dp(28)
             setPadding(pad, pad, pad, pad)
             isClickable = true
-            isFocusable = true
+            isFocusable = false
+            setOnTouchListener { _, _ -> true }
         }
 
         val badge = TextView(context).apply {
@@ -101,7 +105,8 @@ class UninstallShieldOverlay(private val context: Context) {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.CENTER
