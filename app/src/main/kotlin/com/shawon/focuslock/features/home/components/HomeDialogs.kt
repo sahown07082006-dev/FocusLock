@@ -27,9 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.time.TimeUtils
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
 
 @Composable
 fun CustomDurationDialog(
@@ -38,6 +36,9 @@ fun CustomDurationDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val h = strings.home
+    val c = strings.common
     val parsed = input.toIntOrNull()
     val valid = parsed != null && parsed in 1..4320
     val multiDayPresets = listOf(180, 720, 1440, 2880, 4320)
@@ -48,7 +49,7 @@ fun CustomDurationDialog(
         containerColor = FocusTheme.palette.surface,
         title = {
             Text(
-                text = "Custom duration",
+                text = h.customDurationTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = FocusTheme.palette.textPrimary,
             )
@@ -63,7 +64,7 @@ fun CustomDurationDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(FocusRadius.md),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Minutes (1–4320)") },
+                    label = { Text(h.minutesRangeLabel) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = FocusTheme.palette.accent,
                         unfocusedBorderColor = FocusTheme.palette.surfaceStroke,
@@ -95,7 +96,7 @@ fun CustomDurationDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = TimeUtils.formatDurationMinutes(preset),
+                                text = TimeUtils.formatDurationMinutes(preset, strings.time),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) FocusTheme.palette.accent else FocusTheme.palette.textPrimary,
                             )
@@ -107,14 +108,14 @@ fun CustomDurationDialog(
         confirmButton = {
             TextButton(enabled = valid, onClick = { parsed?.let(onConfirm) }) {
                 Text(
-                    text = "Set",
+                    text = c.set,
                     color = if (valid) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FocusTheme.palette.textSecondary)
+                Text(c.cancel, color = FocusTheme.palette.textSecondary)
             }
         },
     )
@@ -126,8 +127,11 @@ fun LongSessionConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val h = strings.home
+    val c = strings.common
     val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
-    val endLabel = SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault()).format(Date(endWall))
+    val endLabel = TimeUtils.formatDateWithAsciiDigits(endWall, "EEE, MMM d • h:mm a", strings.isBangla)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -135,26 +139,26 @@ fun LongSessionConfirmDialog(
         containerColor = FocusTheme.palette.surface,
         title = {
             Text(
-                text = "Start long session?",
+                text = h.startLongSessionTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = FocusTheme.palette.textPrimary,
             )
         },
         text = {
             Text(
-                text = "${TimeUtils.formatDurationMinutes(selectedMinutes)} • Ends $endLabel",
+                text = "${TimeUtils.formatDurationMinutes(selectedMinutes, strings.time)} • ${h.endsPrefix} $endLabel",
                 style = MaterialTheme.typography.bodyMedium,
                 color = FocusTheme.palette.textSecondary,
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Start", color = FocusTheme.palette.accent)
+                Text(c.start, color = FocusTheme.palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FocusTheme.palette.textSecondary)
+                Text(c.cancel, color = FocusTheme.palette.textSecondary)
             }
         },
     )
@@ -166,32 +170,35 @@ fun ProtectionDisabledWarningDialog(
     onStartTimerOnly: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val h = strings.home
+    val c = strings.common
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FocusRadius.modal),
         containerColor = FocusTheme.palette.surface,
         title = {
             Text(
-                text = "Protection is off",
+                text = h.protectionOffTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = FocusTheme.palette.textPrimary,
             )
         },
         text = {
             Text(
-                text = "Distracting apps will not be blocked until Accessibility or Usage Access is enabled.",
+                text = h.protectionOffBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = FocusTheme.palette.textSecondary,
             )
         },
         confirmButton = {
             TextButton(onClick = onEnableProtection) {
-                Text("Enable", color = FocusTheme.palette.accent)
+                Text(c.enable, color = FocusTheme.palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onStartTimerOnly) {
-                Text("Timer only", color = FocusTheme.palette.textSecondary)
+                Text(h.timerOnly, color = FocusTheme.palette.textSecondary)
             }
         },
     )

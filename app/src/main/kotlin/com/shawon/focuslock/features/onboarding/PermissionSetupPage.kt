@@ -38,6 +38,7 @@ fun PermissionSetupPage(
     onOpenExactAlarm: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val ob = FocusTheme.strings.onboarding
 
     Column(
         modifier = Modifier
@@ -47,34 +48,34 @@ fun PermissionSetupPage(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Permissions",
+            text = ob.permsTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
         )
         Text(
-            text = "Grant only what you need. Tap (ⓘ) to learn why before opening Settings.",
+            text = ob.permsSub,
             style = MaterialTheme.typography.bodyMedium,
             color = FocusTheme.palette.textSecondary,
         )
         Spacer(Modifier.height(4.dp))
 
         PermissionSetupCard(
-            title = "Accessibility service",
-            badge = "Recommended",
+            title = ob.permAccTitle,
+            badge = ob.badgeRecommended,
             granted = health.accessibilityEnabled,
-            note = "Detects foreground app package locally; never reads screen text.",
-            actionLabel = "Open Accessibility",
+            note = ob.permAccNote,
+            actionLabel = ob.permAccAction,
             onInfoClick = { tour?.showExplanation("perm_accessibility") },
             onClick = onOpenAccessibility,
             modifier = Modifier.tourTarget(tour, "perm_accessibility"),
         )
 
         PermissionSetupCard(
-            title = "Notifications",
-            badge = "Recommended",
+            title = ob.permNotifTitle,
+            badge = ob.badgeRecommended,
             granted = health.notificationsGranted,
-            note = "Shows active timer and session alerts.",
-            actionLabel = "Allow Notifications",
+            note = ob.permNotifNote,
+            actionLabel = ob.permNotifAction,
             onInfoClick = { tour?.showExplanation("perm_notifications") },
             onClick = onRequestNotifications,
             modifier = Modifier.tourTarget(tour, "perm_notifications"),
@@ -87,32 +88,32 @@ fun PermissionSetupPage(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PermissionSetupCard(
-                title = "Display over apps",
-                badge = "Optional",
+                title = ob.permOverlayTitle,
+                badge = ob.badgeOptional,
                 granted = health.overlayGranted,
-                note = "Shows a calm overlay when a blocked app opens.",
-                actionLabel = "Allow Overlay",
+                note = ob.permOverlayNote,
+                actionLabel = ob.permOverlayAction,
                 onInfoClick = { tour?.showExplanation("perm_overlay") },
                 onClick = onOpenOverlay,
             )
 
             PermissionSetupCard(
-                title = "Usage Access fallback",
-                badge = "Optional",
+                title = ob.permUsageTitle,
+                badge = ob.badgeOptional,
                 granted = health.usageAccessGranted,
-                note = "Backup detection if Accessibility is off.",
-                actionLabel = "Open Usage Access",
+                note = ob.permUsageNote,
+                actionLabel = ob.permUsageAction,
                 onInfoClick = { tour?.showExplanation("perm_usage") },
                 onClick = onOpenUsageAccess,
             )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PermissionSetupCard(
-                    title = "Exact alarms",
-                    badge = "Optional",
+                    title = ob.permAlarmTitle,
+                    badge = ob.badgeOptional,
                     granted = health.exactAlarmGranted,
-                    note = "Starts scheduled routines on time.",
-                    actionLabel = "Open Alarm Access",
+                    note = ob.permAlarmNote,
+                    actionLabel = ob.permAlarmAction,
                     onInfoClick = { tour?.showExplanation("perm_exact_alarms") },
                     onClick = onOpenExactAlarm,
                 )
@@ -134,6 +135,7 @@ private fun PermissionSetupCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = FocusTheme.strings
     FocusCard(padding = 14.dp, modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -155,10 +157,10 @@ private fun PermissionSetupCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingInfoIconButton(
                     onClick = onInfoClick,
-                    contentDescriptionText = "About $title",
+                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, title),
                 )
                 StatusPill(
-                    label = if (granted) "Enabled" else "Off",
+                    label = if (granted) strings.common.enabled else strings.common.off,
                     tint = if (granted) FocusTheme.palette.success else FocusTheme.palette.textMuted,
                     background = if (granted) FocusTheme.palette.successSoft else FocusTheme.palette.surfaceElevated,
                     icon = if (granted) AppIcons.Check else null,

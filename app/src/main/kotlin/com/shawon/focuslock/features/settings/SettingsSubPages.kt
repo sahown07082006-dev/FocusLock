@@ -47,19 +47,19 @@ import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
+import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.permissions.OemGuidance
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.ThemeMode
 import com.shawon.focuslock.domain.model.UserPreferences
 import com.shawon.focuslock.session.CommitmentLockState
 import com.shawon.focuslock.session.UninstallLockManager
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
 
 private const val GITHUB_RELEASES_URL =
     "https://github.com/sahown07082006-dev/FocusLock/releases/latest"
@@ -75,6 +75,9 @@ fun ProtectionSettingsPage(
     onShowOemGuide: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val st = strings.settings
+    val c = strings.common
     LaunchedEffect(Unit) {
         UninstallLockManager.getLockUntilWallMs(context)
     }
@@ -86,9 +89,9 @@ fun ProtectionSettingsPage(
 
     val uninstallLocked = lockUntilMs > nowTick
     val lockRemainingMs = (lockUntilMs - nowTick).coerceAtLeast(0L)
-    val unlockUntilLabel = remember(lockUntilMs, uninstallLocked) {
+    val unlockUntilLabel = remember(lockUntilMs, uninstallLocked, strings.isBangla) {
         if (!uninstallLocked) ""
-        else SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(lockUntilMs))
+        else TimeUtils.formatDateWithAsciiDigits(lockUntilMs, "MMM d, h:mm a", strings.isBangla)
     }
 
     LaunchedEffect(uninstallLocked) {
@@ -101,10 +104,13 @@ fun ProtectionSettingsPage(
         }
     }
 
-    val lockOptions = listOf(60 to "1h", 360 to "6h", 1440 to "1d", 4320 to "3d", 10080 to "7d", 21600 to "15d")
+    val lockOptions = listOf(60, 360, 1440, 4320, 10080, 21600)
 
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
-        FocusCard(padding = FocusSpacing.lg) {
+        FocusCard(
+            padding = FocusSpacing.lg,
+            modifier = Modifier.tourTarget(tour, "prot_health_card"),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -116,7 +122,7 @@ fun ProtectionSettingsPage(
                     color = FocusTheme.palette.textPrimary,
                 )
                 StatusPill(
-                    label = if (health.status.isFullyProtected) "Healthy" else "Attention",
+                    label = if (health.status.isFullyProtected) st.healthyBadge else st.attentionBadge,
                     tint = if (health.status.isFullyProtected) FocusTheme.palette.success else FocusTheme.palette.warning,
                     background = if (health.status.isFullyProtected) FocusTheme.palette.successSoft else FocusTheme.palette.warningSoft,
                     icon = if (health.status.isFullyProtected) AppIcons.ShieldCheck else AppIcons.Warning,
@@ -130,13 +136,16 @@ fun ProtectionSettingsPage(
             )
             Spacer(Modifier.height(12.dp))
             SecondaryActionButton(
-                text = "Refresh status",
+                text = st.refreshStatus,
                 icon = AppIcons.Refresh,
                 onClick = onRefreshHealth,
             )
         }
 
-        FocusCard(padding = FocusSpacing.lg) {
+        FocusCard(
+            padding = FocusSpacing.lg,
+            modifier = Modifier.tourTarget(tour, "prot_uninstall_lock"),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -145,27 +154,27 @@ fun ProtectionSettingsPage(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Uninstall lock",
+                            text = st.uninstallLockTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = FocusTheme.palette.textPrimary,
                         )
                         SettingInfoIconButton(
                             onClick = { tour?.showExplanation("uninstall_lock") },
-                            contentDescriptionText = "About Uninstall lock",
+                            contentDescriptionText = st.aboutUninstallLockCd,
                         )
                     }
                     Text(
                         text = if (uninstallLocked) {
-                            "${TimeUtils.formatDurationMillisShort(lockRemainingMs)} left • Until $unlockUntilLabel"
+                            String.format(st.uninstallLockLeftFmt, TimeUtils.formatDurationMillisShort(lockRemainingMs, strings.time), unlockUntilLabel)
                         } else {
-                            "Locks screen on FocusLock uninstall or admin-disable pages."
+                            st.uninstallLockDesc
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (uninstallLocked) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
                     )
                 }
                 StatusPill(
-                    label = if (uninstallLocked) "Locked" else "Off",
+                    label = if (uninstallLocked) c.locked else c.off,
                     tint = if (uninstallLocked) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
                     background = if (uninstallLocked) FocusTheme.palette.accentSoft else FocusTheme.palette.surfaceElevated,
                     icon = if (uninstallLocked) AppIcons.Lock else null,
@@ -176,7 +185,8 @@ fun ProtectionSettingsPage(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                lockOptions.forEach { (minutes, label) ->
+                lockOptions.forEach { minutes ->
+                    val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -198,16 +208,19 @@ fun ProtectionSettingsPage(
             if (!adminActive || !health.accessibilityEnabled) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Enable Accessibility & Device Admin below for screen auto-lock.",
+                    text = st.enableAccAdminHint,
                     style = MaterialTheme.typography.labelSmall,
                     color = FocusTheme.palette.warning,
                 )
             }
         }
 
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "prot_permissions_list"),
+        ) {
             SettingsStatusRow(
-                label = "Accessibility service",
+                label = st.permAcc,
                 active = health.accessibilityEnabled,
                 onInfoClick = { tour?.showExplanation("perm_accessibility") },
             ) {
@@ -215,7 +228,7 @@ fun ProtectionSettingsPage(
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsStatusRow(
-                label = "Display over apps",
+                label = st.permOverlay,
                 active = health.overlayGranted,
                 onInfoClick = { tour?.showExplanation("perm_overlay") },
             ) {
@@ -223,7 +236,7 @@ fun ProtectionSettingsPage(
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsStatusRow(
-                label = "Usage Access",
+                label = st.permUsage,
                 active = health.usageAccessGranted,
                 onInfoClick = { tour?.showExplanation("perm_usage") },
             ) {
@@ -231,7 +244,7 @@ fun ProtectionSettingsPage(
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsStatusRow(
-                label = "Notifications",
+                label = st.permNotifications,
                 active = health.notificationsGranted,
                 onInfoClick = { tour?.showExplanation("perm_notifications") },
             ) {
@@ -239,7 +252,7 @@ fun ProtectionSettingsPage(
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsStatusRow(
-                label = "Exact alarms",
+                label = st.permExactAlarms,
                 active = health.exactAlarmGranted,
                 onInfoClick = { tour?.showExplanation("perm_exact_alarms") },
             ) {
@@ -256,17 +269,17 @@ fun ProtectionSettingsPage(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Device Admin",
+                            text = st.permDeviceAdmin,
                             style = MaterialTheme.typography.bodyLarge,
                             color = FocusTheme.palette.textPrimary,
                         )
                         SettingInfoIconButton(
                             onClick = { tour?.showExplanation("perm_device_admin") },
-                            contentDescriptionText = "About Device Admin",
+                            contentDescriptionText = st.aboutDeviceAdminCd,
                         )
                     }
                     StatusPill(
-                        label = "Locked",
+                        label = c.locked,
                         tint = FocusTheme.palette.accent,
                         background = FocusTheme.palette.accentSoft,
                         icon = AppIcons.Lock,
@@ -274,7 +287,7 @@ fun ProtectionSettingsPage(
                 }
             } else {
                 SettingsStatusRow(
-                    label = "Device Admin",
+                    label = st.permDeviceAdmin,
                     active = adminActive,
                     onInfoClick = { tour?.showExplanation("perm_device_admin") },
                 ) {
@@ -291,9 +304,10 @@ fun ProtectionSettingsPage(
         }
 
         SecondaryActionButton(
-            text = "Battery guide (${oemGuidance.manufacturerName})",
+            text = String.format(st.batteryGuideFmt, oemGuidance.manufacturerName),
             icon = AppIcons.Info,
             onClick = onShowOemGuide,
+            modifier = Modifier.tourTarget(tour, "prot_battery_guide"),
         )
     }
 
@@ -304,7 +318,7 @@ fun ProtectionSettingsPage(
             containerColor = FocusTheme.palette.surface,
             title = {
                 Text(
-                    text = "Enable Device Admin",
+                    text = st.enableAdminTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = FocusTheme.palette.textPrimary,
                 )
@@ -312,12 +326,12 @@ fun ProtectionSettingsPage(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Blocks direct uninstall and lets FocusLock lock the screen when tamper pages open.",
+                        text = st.enableAdminBody,
                         style = MaterialTheme.typography.bodyMedium,
                         color = FocusTheme.palette.textSecondary,
                     )
                     Text(
-                        text = "If blocked on a sideloaded APK: open App Info > More > Allow restricted settings, then enable FocusLock under Device admin apps in Security settings.",
+                        text = st.enableAdminSideloadHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = FocusTheme.palette.textMuted,
                     )
@@ -330,7 +344,7 @@ fun ProtectionSettingsPage(
                     }
                     Spacer(Modifier.height(2.dp))
                     PrimaryActionButton(
-                        text = "Open Security settings",
+                        text = st.openSecuritySettings,
                         icon = AppIcons.ShieldCheck,
                         onClick = {
                             showDeviceAdminDialog = false
@@ -338,13 +352,13 @@ fun ProtectionSettingsPage(
                         },
                     )
                     SecondaryActionButton(
-                        text = "Try system prompt",
+                        text = st.trySystemPrompt,
                         onClick = {
                             val launched = DeviceAdminHelper.requestActivation(context)
                             if (launched) {
                                 showDeviceAdminDialog = false
                             } else {
-                                adminPromptNotice = "Direct prompt is unavailable on this device. Use Security settings above."
+                                adminPromptNotice = st.adminPromptUnavailable
                             }
                         },
                     )
@@ -355,12 +369,12 @@ fun ProtectionSettingsPage(
                     showDeviceAdminDialog = false
                     PermissionManager.openAppInfoSettings(context)
                 }) {
-                    Text("App Info", color = FocusTheme.palette.accent)
+                    Text(st.appInfoAction, color = FocusTheme.palette.accent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeviceAdminDialog = false }) {
-                    Text("Close", color = FocusTheme.palette.textSecondary)
+                    Text(c.close, color = FocusTheme.palette.textSecondary)
                 }
             },
         )
@@ -374,7 +388,7 @@ fun ProtectionSettingsPage(
             containerColor = FocusTheme.palette.surface,
             title = {
                 Text(
-                    text = if (uninstallLocked) "Extend uninstall lock?" else "Enable uninstall lock?",
+                    text = if (uninstallLocked) st.extendUninstallTitle else st.enableUninstallTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = FocusTheme.palette.textPrimary,
                 )
@@ -382,9 +396,9 @@ fun ProtectionSettingsPage(
             text = {
                 Text(
                     text = if (uninstallLocked) {
-                        "Adds ${TimeUtils.formatDurationMinutes(confirmMinutes)} to your current uninstall lock. This cannot be ended early."
+                        String.format(st.extendUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
                     } else {
-                        "For ${TimeUtils.formatDurationMinutes(confirmMinutes)}, FocusLock cannot be disabled or uninstalled from Settings. This lock cannot be ended early."
+                        String.format(st.enableUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
@@ -396,12 +410,12 @@ fun ProtectionSettingsPage(
                     nowTick = System.currentTimeMillis()
                     pendingLockMinutes = null
                 }) {
-                    Text("Lock", color = FocusTheme.palette.accent)
+                    Text(st.lockBtn, color = FocusTheme.palette.accent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingLockMinutes = null }) {
-                    Text("Cancel", color = FocusTheme.palette.textSecondary)
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
                 }
             },
         )
@@ -416,6 +430,8 @@ fun StrictModeSettingsPage(
     onStealthModeChanged: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val st = strings.settings
     val strictLocked = lockState.isStrictModeLocked
 
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
@@ -424,6 +440,7 @@ fun StrictModeSettingsPage(
                 padding = 12.dp,
                 containerColor = FocusTheme.palette.accentSoft,
                 strokeColor = FocusTheme.palette.accent.copy(alpha = 0.35f),
+                modifier = Modifier.tourTarget(tour, "strict_lock_banner"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -431,12 +448,12 @@ fun StrictModeSettingsPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "One-way lock active",
+                        text = st.oneWayLockActive,
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
                     StatusPill(
-                        label = "Stricter only",
+                        label = st.stricterOnly,
                         tint = FocusTheme.palette.accent,
                         background = FocusTheme.palette.surface,
                         icon = AppIcons.Lock,
@@ -446,104 +463,112 @@ fun StrictModeSettingsPage(
         }
 
         FocusCard(padding = 0.dp) {
-            SettingsToggleRow(
-                label = "Lock emergency exit",
-                checked = prefs.strictModeEnabled,
-                enabled = !(strictLocked && prefs.strictModeEnabled),
-                onInfoClick = { tour?.showExplanation("strict_emergency_exit") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(strictModeEnabled = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Settings & uninstall guard",
-                checked = prefs.blockSettingsInStrictMode,
-                enabled = !(strictLocked && prefs.blockSettingsInStrictMode),
-                onInfoClick = { tour?.showExplanation("strict_settings_guard") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(blockSettingsInStrictMode = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Notification shade guard",
-                checked = prefs.notificationShadeGuardInStrictMode,
-                enabled = !(strictLocked && prefs.notificationShadeGuardInStrictMode),
-                onInfoClick = { tour?.showExplanation("strict_shade_guard") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(notificationShadeGuardInStrictMode = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Power-menu back guard",
-                checked = prefs.powerMenuGuardInStrictMode,
-                enabled = !(strictLocked && prefs.powerMenuGuardInStrictMode),
-                onInfoClick = { tour?.showExplanation("strict_power_back") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(powerMenuGuardInStrictMode = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Lock screen on power menu",
-                checked = prefs.lockScreenOnTamperInStrictMode,
-                enabled = !(strictLocked && prefs.lockScreenOnTamperInStrictMode),
-                onInfoClick = { tour?.showExplanation("strict_power_lock") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(lockScreenOnTamperInStrictMode = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Accessibility-only mode",
-                checked = prefs.stealthModeNoFgs,
-                enabled = !strictLocked,
-                onInfoClick = { tour?.showExplanation("strict_stealth_mode") },
-            ) { checked ->
-                if (!strictLocked) {
-                    onUpdatePrefs { it.copy(stealthModeNoFgs = checked) }
-                    onStealthModeChanged()
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsToggleRow(
-                label = "Usage Access fallback",
-                checked = prefs.usageFallbackEnabled,
-                enabled = !(strictLocked && prefs.usageFallbackEnabled),
-                onInfoClick = { tour?.showExplanation("strict_usage_fallback") },
-            ) { checked ->
-                if (!strictLocked || checked) {
-                    onUpdatePrefs { it.copy(usageFallbackEnabled = checked) }
-                }
-            }
-            FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsStepperRow(
-                label = "Exit breathing pause",
-                value = "${prefs.exitCooldownSeconds}s",
-                minusEnabled = !strictLocked,
-                plusEnabled = true,
-                onInfoClick = { tour?.showExplanation("strict_exit_cooldown") },
-                onMinus = {
-                    if (!strictLocked) {
-                        onUpdatePrefs { it.copy(exitCooldownSeconds = (it.exitCooldownSeconds - 5).coerceAtLeast(0)) }
+            Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "strict_row_exit_and_settings")) {
+                SettingsToggleRow(
+                    label = st.strictEmergencyExit,
+                    checked = prefs.strictModeEnabled,
+                    enabled = !(strictLocked && prefs.strictModeEnabled),
+                    onInfoClick = { tour?.showExplanation("strict_emergency_exit") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(strictModeEnabled = checked) }
                     }
-                },
-                onPlus = {
-                    onUpdatePrefs { it.copy(exitCooldownSeconds = (it.exitCooldownSeconds + 5).coerceAtMost(60)) }
-                },
-            )
+                }
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                SettingsToggleRow(
+                    label = st.strictSettingsGuard,
+                    checked = prefs.blockSettingsInStrictMode,
+                    enabled = !(strictLocked && prefs.blockSettingsInStrictMode),
+                    onInfoClick = { tour?.showExplanation("strict_settings_guard") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(blockSettingsInStrictMode = checked) }
+                    }
+                }
+            }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
-            SettingsExpandableInfo(
-                title = "Limits & behavior",
-                body = "Strict Mode locks emergency exit and guards App Info, Accessibility, Device Admin, and Power menu during active sessions. Tap (ⓘ) beside any row for exact requirements and OEM limits.",
-            )
+            Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "strict_row_shade_and_power")) {
+                SettingsToggleRow(
+                    label = st.strictShadeGuard,
+                    checked = prefs.notificationShadeGuardInStrictMode,
+                    enabled = !(strictLocked && prefs.notificationShadeGuardInStrictMode),
+                    onInfoClick = { tour?.showExplanation("strict_shade_guard") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(notificationShadeGuardInStrictMode = checked) }
+                    }
+                }
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                SettingsToggleRow(
+                    label = st.strictPowerBack,
+                    checked = prefs.powerMenuGuardInStrictMode,
+                    enabled = !(strictLocked && prefs.powerMenuGuardInStrictMode),
+                    onInfoClick = { tour?.showExplanation("strict_power_back") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(powerMenuGuardInStrictMode = checked) }
+                    }
+                }
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                SettingsToggleRow(
+                    label = st.strictPowerLock,
+                    checked = prefs.lockScreenOnTamperInStrictMode,
+                    enabled = !(strictLocked && prefs.lockScreenOnTamperInStrictMode),
+                    onInfoClick = { tour?.showExplanation("strict_power_lock") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(lockScreenOnTamperInStrictMode = checked) }
+                    }
+                }
+            }
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "strict_row_stealth_and_fallback")) {
+                SettingsToggleRow(
+                    label = st.strictAccOnly,
+                    checked = prefs.stealthModeNoFgs,
+                    enabled = !strictLocked,
+                    onInfoClick = { tour?.showExplanation("strict_stealth_mode") },
+                ) { checked ->
+                    if (!strictLocked) {
+                        onUpdatePrefs { it.copy(stealthModeNoFgs = checked) }
+                        onStealthModeChanged()
+                    }
+                }
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                SettingsToggleRow(
+                    label = st.strictUsageFallback,
+                    checked = prefs.usageFallbackEnabled,
+                    enabled = !(strictLocked && prefs.usageFallbackEnabled),
+                    onInfoClick = { tour?.showExplanation("strict_usage_fallback") },
+                ) { checked ->
+                    if (!strictLocked || checked) {
+                        onUpdatePrefs { it.copy(usageFallbackEnabled = checked) }
+                    }
+                }
+            }
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "strict_row_cooldown")) {
+                SettingsStepperRow(
+                    label = st.strictExitPause,
+                    value = "${prefs.exitCooldownSeconds}${strings.time.unitSec}",
+                    minusEnabled = !strictLocked,
+                    plusEnabled = true,
+                    onInfoClick = { tour?.showExplanation("strict_exit_cooldown") },
+                    onMinus = {
+                        if (!strictLocked) {
+                            onUpdatePrefs { it.copy(exitCooldownSeconds = (it.exitCooldownSeconds - 5).coerceAtLeast(0)) }
+                        }
+                    },
+                    onPlus = {
+                        onUpdatePrefs { it.copy(exitCooldownSeconds = (it.exitCooldownSeconds + 5).coerceAtMost(60)) }
+                    },
+                )
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                SettingsExpandableInfo(
+                    title = st.limitsAndBehavior,
+                    body = st.strictLimitsBody,
+                )
+            }
         }
     }
 }
@@ -556,22 +581,25 @@ fun FocusSettingsPage(
     onEditEssentials: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val st = strings.settings
     val essentialLocked = lockState.isEssentialExpansionLocked
 
     FocusCard(padding = 0.dp) {
         FocusListRow(
-            title = "Essential apps",
+            title = st.essentialApps,
             icon = AppIcons.Grid,
             onClick = onEditEssentials,
+            modifier = Modifier.tourTarget(tour, "focus_row_essentials"),
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingInfoIconButton(
                         onClick = { tour?.showExplanation("focus_essential_apps") },
-                        contentDescriptionText = "About Essential apps",
+                        contentDescriptionText = st.aboutEssentialsCd,
                     )
                     if (essentialLocked) {
                         StatusPill(
-                            label = "${prefs.allowedPackages.size} • Locked",
+                            label = "${prefs.allowedPackages.size} • ${strings.common.locked}",
                             tint = FocusTheme.palette.accent,
                             background = FocusTheme.palette.accentSoft,
                             icon = AppIcons.Lock,
@@ -592,35 +620,39 @@ fun FocusSettingsPage(
             },
         )
         FocusDivider(horizontalPadding = FocusSpacing.lg)
-        SettingsStepperRow(
-            label = "Default session",
-            value = "${prefs.defaultDurationMinutes}m",
-            onInfoClick = { tour?.showExplanation("focus_default_duration") },
-            onMinus = { onUpdatePrefs { it.copy(defaultDurationMinutes = (it.defaultDurationMinutes - 5).coerceAtLeast(5)) } },
-            onPlus = { onUpdatePrefs { it.copy(defaultDurationMinutes = (it.defaultDurationMinutes + 5).coerceAtMost(180)) } },
-        )
+        Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "focus_row_defaults")) {
+            SettingsStepperRow(
+                label = st.defaultSession,
+                value = "${prefs.defaultDurationMinutes}${strings.time.unitMin}",
+                onInfoClick = { tour?.showExplanation("focus_default_duration") },
+                onMinus = { onUpdatePrefs { it.copy(defaultDurationMinutes = (it.defaultDurationMinutes - 5).coerceAtLeast(5)) } },
+                onPlus = { onUpdatePrefs { it.copy(defaultDurationMinutes = (it.defaultDurationMinutes + 5).coerceAtMost(180)) } },
+            )
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            SettingsStepperRow(
+                label = st.dailyFocusGoal,
+                value = "${prefs.dailyGoalMinutes}${strings.time.unitMin}",
+                onInfoClick = { tour?.showExplanation("focus_daily_goal") },
+                onMinus = { onUpdatePrefs { it.copy(dailyGoalMinutes = (it.dailyGoalMinutes - 15).coerceAtLeast(15)) } },
+                onPlus = { onUpdatePrefs { it.copy(dailyGoalMinutes = (it.dailyGoalMinutes + 15).coerceAtMost(480)) } },
+            )
+        }
         FocusDivider(horizontalPadding = FocusSpacing.lg)
-        SettingsStepperRow(
-            label = "Daily focus goal",
-            value = "${prefs.dailyGoalMinutes}m",
-            onInfoClick = { tour?.showExplanation("focus_daily_goal") },
-            onMinus = { onUpdatePrefs { it.copy(dailyGoalMinutes = (it.dailyGoalMinutes - 15).coerceAtLeast(15)) } },
-            onPlus = { onUpdatePrefs { it.copy(dailyGoalMinutes = (it.dailyGoalMinutes + 15).coerceAtMost(480)) } },
-        )
-        FocusDivider(horizontalPadding = FocusSpacing.lg)
-        SettingsStepperRow(
-            label = "Daily extensions",
-            value = "${prefs.dailyExtensionLimit}",
-            minusEnabled = true,
-            plusEnabled = !essentialLocked,
-            onInfoClick = { tour?.showExplanation("focus_daily_extensions") },
-            onMinus = { onUpdatePrefs { it.copy(dailyExtensionLimit = (it.dailyExtensionLimit - 1).coerceAtLeast(0)) } },
-            onPlus = {
-                if (!essentialLocked) {
-                    onUpdatePrefs { it.copy(dailyExtensionLimit = (it.dailyExtensionLimit + 1).coerceAtMost(6)) }
-                }
-            },
-        )
+        Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "focus_row_extensions")) {
+            SettingsStepperRow(
+                label = st.dailyExtensions,
+                value = "${prefs.dailyExtensionLimit}",
+                minusEnabled = true,
+                plusEnabled = !essentialLocked,
+                onInfoClick = { tour?.showExplanation("focus_daily_extensions") },
+                onMinus = { onUpdatePrefs { it.copy(dailyExtensionLimit = (it.dailyExtensionLimit - 1).coerceAtLeast(0)) } },
+                onPlus = {
+                    if (!essentialLocked) {
+                        onUpdatePrefs { it.copy(dailyExtensionLimit = (it.dailyExtensionLimit + 1).coerceAtMost(6)) }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -630,26 +662,30 @@ fun RoutinesSettingsPage(
     onUpdatePrefs: ((UserPreferences) -> UserPreferences) -> Unit,
 ) {
     val tour = LocalTourController.current
+    val st = FocusTheme.strings.settings
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.sm)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Missed routine behavior",
+                text = st.missedRoutineBehavior,
                 style = MaterialTheme.typography.labelMedium,
                 color = FocusTheme.palette.textMuted,
             )
             SettingInfoIconButton(
                 onClick = { tour?.showExplanation("routine_missed_policy") },
-                contentDescriptionText = "About missed routine behavior",
+                contentDescriptionText = st.aboutMissedRoutineCd,
             )
         }
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "routines_pref_missed"),
+        ) {
             RoutineMissedPolicy.entries.forEachIndexed { idx, policy ->
                 val selected = prefs.routineMissedPolicy == policy
                 FocusListRow(
-                    title = policy.label,
+                    title = if (policy == RoutineMissedPolicy.SKIP) st.missedSkip else st.missedResumeWindow,
                     onClick = { onUpdatePrefs { it.copy(routineMissedPolicy = policy) } },
                     trailing = if (selected) {
                         {
@@ -677,34 +713,68 @@ fun AppearanceSettingsPage(
     onUpdatePrefs: ((UserPreferences) -> UserPreferences) -> Unit,
 ) {
     val tour = LocalTourController.current
+    val st = FocusTheme.strings.settings
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxWidth().tourTarget(tour, "appearance_language_group"),
+            verticalArrangement = Arrangement.spacedBy(FocusSpacing.sm),
         ) {
-            Text(
-                text = "Theme",
-                style = MaterialTheme.typography.labelMedium,
-                color = FocusTheme.palette.textMuted,
-            )
-            SettingInfoIconButton(
-                onClick = { tour?.showExplanation("appearance_theme") },
-                contentDescriptionText = "About Theme",
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = st.languageTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                )
+                SettingInfoIconButton(
+                    onClick = { tour?.showExplanation("appearance_language") },
+                    contentDescriptionText = st.aboutLanguageCd,
+                )
+            }
+            FocusSegmentedControl(
+                options = listOf(st.langSystem, st.langEnglish, "বাংলা"),
+                selectedIndex = AppLanguage.entries.indexOf(prefs.language).coerceAtLeast(0),
+                onSelected = { idx ->
+                    val lang = AppLanguage.entries.getOrElse(idx) { AppLanguage.SYSTEM }
+                    onUpdatePrefs { it.copy(language = lang) }
+                },
             )
         }
-        FocusSegmentedControl(
-            options = ThemeMode.entries.map {
-                it.name.lowercase().replaceFirstChar { ch -> ch.uppercase() }
-            },
-            selectedIndex = ThemeMode.entries.indexOf(prefs.themeMode).coerceAtLeast(0),
-            onSelected = { idx ->
-                val mode = ThemeMode.entries.getOrElse(idx) { ThemeMode.DARK }
-                onUpdatePrefs { it.copy(themeMode = mode) }
-            },
-        )
-        FocusCard(padding = 0.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth().tourTarget(tour, "appearance_theme_group"),
+            verticalArrangement = Arrangement.spacedBy(FocusSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = st.themeTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                )
+                SettingInfoIconButton(
+                    onClick = { tour?.showExplanation("appearance_theme") },
+                    contentDescriptionText = st.aboutThemeCd,
+                )
+            }
+            FocusSegmentedControl(
+                options = listOf(st.themeDark, st.themeLight, st.themeSystem),
+                selectedIndex = ThemeMode.entries.indexOf(prefs.themeMode).coerceAtLeast(0),
+                onSelected = { idx ->
+                    val mode = ThemeMode.entries.getOrElse(idx) { ThemeMode.DARK }
+                    onUpdatePrefs { it.copy(themeMode = mode) }
+                },
+            )
+        }
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "appearance_motion_group"),
+        ) {
             SettingsToggleRow(
-                label = "Haptic feedback",
+                label = st.hapticFeedback,
                 checked = prefs.hapticsEnabled,
                 onInfoClick = { tour?.showExplanation("appearance_haptics") },
             ) { checked ->
@@ -712,7 +782,7 @@ fun AppearanceSettingsPage(
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsToggleRow(
-                label = "Smooth animations",
+                label = st.smoothAnimations,
                 checked = prefs.animationsEnabled,
                 onInfoClick = { tour?.showExplanation("appearance_animations") },
             ) { checked ->
@@ -732,15 +802,19 @@ fun PrivacyDataSettingsPage(
     onOpenDeleteConfirm: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val st = FocusTheme.strings.settings
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
         Text(
-            text = "Stored locally. No accounts, analytics, or ads.",
+            text = st.privacyTagline,
             style = MaterialTheme.typography.bodyMedium,
             color = FocusTheme.palette.textSecondary,
         )
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "privacy_backup_card"),
+        ) {
             FocusListRow(
-                title = "Copy backup JSON",
+                title = st.copyBackupJson,
                 onClick = onCopyBackup,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -758,7 +832,7 @@ fun PrivacyDataSettingsPage(
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             FocusListRow(
-                title = "Restore backup JSON",
+                title = st.restoreBackupJson,
                 onClick = onOpenRestore,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -776,7 +850,7 @@ fun PrivacyDataSettingsPage(
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             FocusListRow(
-                title = "Review onboarding",
+                title = st.reviewOnboarding,
                 onClick = onRestartOnboarding,
                 trailing = {
                     Icon(
@@ -795,11 +869,13 @@ fun PrivacyDataSettingsPage(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .tourTarget(tour, "privacy_delete_btn"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SecondaryActionButton(
-                text = if (dataLocked) "Delete local data (Locked)" else "Delete all local data",
+                text = if (dataLocked) st.deleteDataLocked else st.deleteAllLocalData,
                 icon = if (dataLocked) AppIcons.Lock else null,
                 enabled = !dataLocked,
                 contentColor = if (dataLocked) FocusTheme.palette.textMuted else FocusTheme.palette.danger,
@@ -818,9 +894,13 @@ fun PrivacyDataSettingsPage(
 fun AboutSettingsPage() {
     val context = LocalContext.current
     val tour = LocalTourController.current
+    val st = FocusTheme.strings.settings
 
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
-        FocusCard(padding = FocusSpacing.lg) {
+        FocusCard(
+            padding = FocusSpacing.lg,
+            modifier = Modifier.tourTarget(tour, "about_info_card"),
+        ) {
             Text(
                 text = "FocusLock",
                 style = MaterialTheme.typography.titleLarge,
@@ -828,21 +908,24 @@ fun AboutSettingsPage() {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Version 1.0 • com.shawon.focuslock",
+                text = st.aboutVersionLine,
                 style = MaterialTheme.typography.bodyMedium,
                 color = FocusTheme.palette.textSecondary,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "100% offline • No INTERNET permission • Local-only blocking.",
+                text = st.aboutOfflineLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = FocusTheme.palette.textMuted,
             )
         }
 
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "about_actions_card"),
+        ) {
             FocusListRow(
-                title = "Check for updates",
+                title = st.checkForUpdates,
                 icon = AppIcons.Refresh,
                 onClick = {
                     runCatching {
@@ -868,7 +951,7 @@ fun AboutSettingsPage() {
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             FocusListRow(
-                title = "Replay welcome tour",
+                title = st.replayWelcomeTour,
                 icon = AppIcons.Help,
                 onClick = { tour?.startTour(TourId.INTRO) },
                 trailing = {

@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import com.shawon.focuslock.core.i18n.AppStringsProvider
+import com.shawon.focuslock.domain.model.AppLanguage
 
 data class ProcessExitReport(
     val timestampMs: Long,
@@ -18,7 +20,7 @@ data class ProcessExitReport(
  */
 object ProcessExitMonitor {
 
-    fun findLatestExitSince(context: Context, sinceWallMs: Long): ProcessExitReport? {
+    fun findLatestExitSince(context: Context, sinceWallMs: Long, language: AppLanguage = AppLanguage.SYSTEM): ProcessExitReport? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         return try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -28,39 +30,40 @@ object ProcessExitMonitor {
                 .filter { it.timestamp >= sinceWallMs }
                 .maxByOrNull { it.timestamp }
                 ?: return null
-            mapExitInfo(match)
+            mapExitInfo(context, match, language)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun mapExitInfo(info: ApplicationExitInfo): ProcessExitReport {
+    private fun mapExitInfo(context: Context, info: ApplicationExitInfo, language: AppLanguage): ProcessExitReport {
+        val ss = AppStringsProvider.get(context, language).session
         val reason = info.reason
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             reason == ApplicationExitInfo.REASON_USER_STOPPED
         ) {
             return ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "Stopped by user from system settings",
+                label = ss.exitUserStopped,
                 isUserInitiated = true,
             )
         }
         return when (reason) {
             ApplicationExitInfo.REASON_USER_REQUESTED -> ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "Stopped from Active apps or Force Stop",
+                label = ss.exitUserRequested,
                 isUserInitiated = true,
             )
             ApplicationExitInfo.REASON_PERMISSION_CHANGE -> ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "Interrupted because a permission changed",
+                label = ss.exitPermChange,
                 isUserInitiated = true,
             )
             ApplicationExitInfo.REASON_LOW_MEMORY,
             ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
             -> ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "Closed by system memory or battery manager",
+                label = ss.exitLowMem,
                 isUserInitiated = false,
             )
             ApplicationExitInfo.REASON_CRASH,
@@ -68,12 +71,12 @@ object ProcessExitMonitor {
             ApplicationExitInfo.REASON_ANR,
             -> ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "App stopped unexpectedly",
+                label = ss.exitCrash,
                 isUserInitiated = false,
             )
             else -> ProcessExitReport(
                 timestampMs = info.timestamp,
-                label = "Session process was interrupted",
+                label = ss.exitInterrupted,
                 isUserInitiated = false,
             )
         }

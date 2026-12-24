@@ -1,0 +1,250 @@
+package com.shawon.focuslock.features.settings
+
+import com.shawon.focuslock.core.guidance.SettingExplanation
+
+object SettingsExplanations {
+
+    val all: Map<String, SettingExplanation> = listOf(
+        // --- Strict Mode settings (all 8) ---
+        SettingExplanation(
+            id = "strict_emergency_exit",
+            title = "Lock emergency exit",
+            whatItDoes = "Disables the Emergency Exit (Parachute) button during active focus sessions so you must finish the full countdown.",
+            whenOn = "Parachute exit is replaced by a locked notice during sessions, and enabled Strict Mode guards become one-way (cannot be turned off) until the session ends.",
+            whenOff = "You can end an active session early by spending 1 Parachute token after waiting through the exit breathing pause.",
+            requirements = "No extra Android permission required; enforced inside FocusLock.",
+            limitations = "Only locks in-app early exit. Enable Settings & uninstall guard as well if you want to guard Settings Force Stop during sessions.",
+        ),
+        SettingExplanation(
+            id = "strict_settings_guard",
+            title = "Settings & uninstall guard",
+            whatItDoes = "Guards Android Settings and package installer screens while a focus session is active.",
+            whenOn = "If Lock emergency exit is also ON, opening any Settings or Installer screen is blocked. If Lock emergency exit is OFF, only FocusLock's own App Info, Accessibility, and Device Admin screens are guarded.",
+            whenOff = "Android Settings remains open during sessions unless a standalone Uninstall Lock is separately active.",
+            requirements = "Accessibility Service must be enabled and live. Display over apps improves visual transition blocking.",
+            limitations = "Cannot permanently prevent hardware Safe Mode reboots or ADB removal on non-Device-Owner phones.",
+        ),
+        SettingExplanation(
+            id = "strict_shade_guard",
+            title = "Notification shade guard",
+            whatItDoes = "Automatically closes the notification shade and Quick Settings drawer if pulled down while the phone is unlocked during a Strict Mode session.",
+            whenOn = "Pulling down the notification panel triggers Android's dismiss/back action immediately while unlocked.",
+            whenOff = "You can pull down notifications and Quick Settings normally during focus sessions.",
+            requirements = "Accessibility Service (live) and Lock emergency exit must both be enabled.",
+            limitations = "Intentionally inactive while the lock screen is showing. Some OEM quick panels may briefly appear before Android completes dismissal.",
+        ),
+        SettingExplanation(
+            id = "strict_power_back",
+            title = "Power-menu back guard",
+            whatItDoes = "Detects system power/restart menu windows during a Strict Mode session and attempts to dismiss them immediately.",
+            whenOn = "Sends Back (or locks the screen if Lock screen on power menu is also enabled) whenever a power-menu window appears.",
+            whenOff = "The system power/restart menu opens normally.",
+            requirements = "Accessibility Service (live) and Lock emergency exit must both be enabled.",
+            limitations = "Power-menu window names and behavior differ across phone brands, and holding the hardware power button for 10–15 seconds forces a hardware reboot that no standard app can block.",
+        ),
+        SettingExplanation(
+            id = "strict_power_lock",
+            title = "Lock screen on power menu",
+            whatItDoes = "Locks the device screen immediately when Power-menu back guard detects the power menu during an active Strict Mode session.",
+            whenOn = "Calls Device Admin lockNow() while the screen is awake instead of only sending a Back action.",
+            whenOff = "Power-menu guard only tries to close the menu using Back.",
+            requirements = "Device Admin must be active, Accessibility Service live, Lock emergency exit ON, and Power-menu back guard ON.",
+            limitations = "Requires a device PIN, pattern, or password to create friction, and still cannot stop a hardware forced restart.",
+        ),
+        SettingExplanation(
+            id = "strict_stealth_mode",
+            title = "Accessibility-only mode",
+            whatItDoes = "Runs active session app blocking using Accessibility Service alone without starting FocusLock's persistent foreground-service notification.",
+            whenOn = "Hides the persistent notification so Android's 'Active apps' drawer does not list FocusLock with a quick Stop button.",
+            whenOff = "Runs FocusForegroundService with an ongoing countdown notification, keeping Usage Access fallback and foreground keep-alive active.",
+            requirements = "Accessibility Service must stay enabled and connected.",
+            limitations = "This is NOT stronger protection: without the foreground service, Usage Access fallback will not run if Accessibility disconnects, and aggressive OEM battery savers may pause background checks unless battery optimization is Unrestricted.",
+        ),
+        SettingExplanation(
+            id = "strict_usage_fallback",
+            title = "Usage Access fallback",
+            whatItDoes = "Provides a 1-second UsageStats backup detector if Accessibility Service disconnects while a foreground-service session is active.",
+            whenOn = "Polls recent foreground app events roughly once per second while the screen is awake whenever Accessibility is off and FocusForegroundService is running.",
+            whenOff = "Only Accessibility Service detects foreground apps; if Accessibility turns off, blocking pauses until re-enabled.",
+            requirements = "Usage Access permission granted and Accessibility-only mode must be OFF.",
+            limitations = "Backup detection only — it is slower (~1s polling) than instant Accessibility detection and cannot scan Settings tamper screens, dismiss the notification shade/power menu, or eject via Home.",
+        ),
+        SettingExplanation(
+            id = "strict_exit_cooldown",
+            title = "Exit breathing pause",
+            whatItDoes = "Sets how many seconds (0s–60s) of breathing pause are required before an Emergency Exit can be confirmed.",
+            whenOn = "Displays an inhale/exhale breathing timer inside the Emergency Exit dialog before the End session button becomes clickable.",
+            whenOff = "Setting this to 0s lets you confirm Emergency Exit immediately when spending a Parachute token.",
+            requirements = "Applies when Lock emergency exit is OFF and Parachute tokens remain.",
+            limitations = "While a Strict lock, locked routine, or Uninstall Lock is active, this pause can only be increased, never reduced.",
+        ),
+        // --- Uninstall Lock ---
+        SettingExplanation(
+            id = "uninstall_lock",
+            title = "Uninstall lock",
+            whatItDoes = "Protects FocusLock from uninstallation or having Accessibility/Device Admin disabled for a chosen duration (1h–15d), even when no focus session is running.",
+            whenOn = "Opening FocusLock's App Info, Accessibility toggle, Device Admin deactivation, or launcher uninstall dialog triggers an instant 0ms touch-blocking overlay, closes the tamper screen back to Home, and locks the phone screen.",
+            whenOff = "FocusLock's App Info, Accessibility, and Device Admin screens can be opened normally outside Strict sessions.",
+            requirements = "Accessibility Service (required to detect tamper screens). Device Admin (required for screen auto-lock).",
+            limitations = "Cannot be cancelled or shortened early once enabled — only extended. Cannot stop Safe Mode or ADB uninstall on non-Device-Owner devices.",
+        ),
+        // --- Permissions (all 6) ---
+        SettingExplanation(
+            id = "perm_accessibility",
+            title = "Accessibility service",
+            whatItDoes = "Reads the active foreground app package locally so FocusLock can block distracting apps and guard tamper screens immediately.",
+            whenOn = "Instant app blocking, Settings/Uninstall tamper protection, Home ejection, and shade/power-menu guards operate normally.",
+            whenOff = "FocusLock cannot block apps immediately; only timer tracking and slower Usage Access fallback (if enabled) remain available.",
+            requirements = "Enabled manually in Android Accessibility settings. On Android 13+ sideloaded APKs, open App Info → ⋮ → Allow restricted settings first.",
+            limitations = "Never reads messages or personal text outside targeted tamper-screen checks and never sends data off your device.",
+        ),
+        SettingExplanation(
+            id = "perm_overlay",
+            title = "Display over apps",
+            whatItDoes = "Allows FocusLock to place a native full-screen reminder overlay over blocked apps during active sessions.",
+            whenOn = "Shows an instant blocking overlay with your countdown while redirecting back to FocusLock.",
+            whenOff = "App blocking still redirects using BlockScreenActivity and Home, though transitions may look less seamless on some devices.",
+            requirements = "Granted in Android 'Display over other apps' settings.",
+            limitations = "Automatically hides during incoming or active phone calls; unrelated to Uninstall Lock's accessibility-layer shield.",
+        ),
+        SettingExplanation(
+            id = "perm_usage",
+            title = "Usage Access",
+            whatItDoes = "Acts as a backup foreground-app detector when Accessibility Service is disconnected during a foreground-service session.",
+            whenOn = "FocusForegroundService checks recent app-resume events once per second while the screen is awake if Accessibility is off.",
+            whenOff = "No backup app detection exists if Accessibility disconnects.",
+            requirements = "Granted in Android Usage Access settings; requires Usage Access fallback ON and Accessibility-only mode OFF.",
+            limitations = "Backup only — up to ~1 second slower than Accessibility and cannot block Settings tamper dialogs or dismiss system drawers.",
+        ),
+        SettingExplanation(
+            id = "perm_notifications",
+            title = "Notifications",
+            whatItDoes = "Lets FocusLock show the ongoing session countdown, watchdog reminders if protection pauses, and completion alerts.",
+            whenOn = "Displays live remaining time and alerts you if Accessibility stops mid-session.",
+            whenOff = "Sessions still track accurately, but countdown and protection-paused warnings cannot appear.",
+            requirements = "Notification permission enabled (Android 13+).",
+            limitations = "On Android 13+, active foreground services appear in the system 'Active apps' drawer unless Accessibility-only mode is enabled.",
+        ),
+        SettingExplanation(
+            id = "perm_exact_alarms",
+            title = "Exact alarms",
+            whatItDoes = "Allows scheduled Routines and session completion alarms to fire at the exact minute, even while the phone is in Doze.",
+            whenOn = "Routines start on schedule and sessions finish promptly when the screen is off.",
+            whenOff = "Android may delay scheduled routines or background end checks by several minutes to batch battery wakeups.",
+            requirements = "Alarms & reminders permission granted on Android 12+.",
+            limitations = "Only affects scheduled routines and screen-off end timing; manual sessions always track elapsed time accurately.",
+        ),
+        SettingExplanation(
+            id = "perm_device_admin",
+            title = "Device Admin",
+            whatItDoes = "Blocks one-tap uninstallation and grants lockNow() so FocusLock can lock the screen when tamper screens appear.",
+            whenOn = "Android blocks direct uninstall until Device Admin is deactivated, and Uninstall Lock / Strict power-menu guard can lock the screen.",
+            whenOff = "FocusLock can be uninstalled normally and tamper guards can only return you Home without locking the screen.",
+            requirements = "Activated in Security / Device admin settings (allow restricted settings in App Info first on Android 13+ sideloads).",
+            limitations = "Uses only the safe force-lock policy (zero data-wipe or brick risk). Cannot prevent Safe Mode or ADB removal.",
+        ),
+        // --- Focus, Routines, Appearance, Privacy, About ---
+        SettingExplanation(
+            id = "focus_essential_apps",
+            title = "Essential apps",
+            whatItDoes = "Sets the default list of apps allowed to stay open during manual focus sessions and default routines.",
+            whenOn = "Selected apps work normally during sessions without triggering the block screen.",
+            whenOff = "If empty, only phone calls, dialer, keyboard, clock, calculator, and system file pickers remain usable.",
+            requirements = "Must be configured before starting a session or locking a routine.",
+            limitations = "Adding new apps is locked while any focus session or locked routine is active.",
+        ),
+        SettingExplanation(
+            id = "focus_default_duration",
+            title = "Default session",
+            whatItDoes = "Sets the starting minutes pre-selected on the Home screen dial (5m–180m).",
+            whenOn = "Home opens ready at this duration so you can start in one tap.",
+            limitations = "You can still adjust Home's dial, presets, or custom duration (1m–4320m) before starting.",
+        ),
+        SettingExplanation(
+            id = "focus_daily_goal",
+            title = "Daily focus goal",
+            whatItDoes = "Sets your daily focused-minutes target shown on Home and Progress (15m–480m).",
+            whenOn = "Progress rings and bars measure today's finished focus time against this goal.",
+            limitations = "Streaks and Focus Tower floors also require at least 1 completed session meeting qualifying minutes.",
+        ),
+        SettingExplanation(
+            id = "focus_daily_extensions",
+            title = "Daily extensions",
+            whatItDoes = "Controls how many times per day you can tap Extend (+5m) during active sessions (0–6).",
+            whenOn = "Allows extending active sessions up to the chosen daily cap.",
+            whenOff = "Setting this to 0 removes the Extend button from Active Session completely.",
+            limitations = "Cannot be increased while any focus session or locked routine is active.",
+        ),
+        SettingExplanation(
+            id = "routine_missed_policy",
+            title = "Missed routine behavior",
+            whatItDoes = "Controls what happens if your phone was powered off across a routine's start time and turns back on while its window is still running.",
+            whenOn = "'Start remaining window after reboot' starts a session for the remaining minutes of that routine.",
+            whenOff = "'Skip missed routine' ignores the missed routine and schedules the next day.",
+            requirements = "Boot receiver runs after restart; Exact alarms recommended for normal schedules.",
+            limitations = "Does not interrupt if another focus session is already active.",
+        ),
+        SettingExplanation(
+            id = "appearance_language",
+            title = "Language",
+            whatItDoes = "Switches FocusLock between System default, English, and বাংলা (Bengali).",
+            whenOn = "Updates every screen, dialog, guided tour, overlay, and notification immediately.",
+            limitations = "Timer and clock digits remain in crisp 0-9 format to prevent layout jitter.",
+        ),
+        SettingExplanation(
+            id = "appearance_theme",
+            title = "Theme",
+            whatItDoes = "Switches FocusLock between Dark, Light, and System-matched appearance.",
+            limitations = "Blocking screens and guidance overlays adapt automatically to the selected theme.",
+        ),
+        SettingExplanation(
+            id = "appearance_haptics",
+            title = "Haptic feedback",
+            whatItDoes = "Adds light tactile ticks when rotating the Home timer dial, sliding the tick ruler, or tapping presets.",
+            whenOn = "Triggers subtle vibration clicks during dial adjustments.",
+            whenOff = "Timer controls remain completely silent.",
+            limitations = "Respects your Android device's global touch-vibration settings.",
+        ),
+        SettingExplanation(
+            id = "appearance_animations",
+            title = "Smooth animations",
+            whatItDoes = "Controls screen transitions, progress ring smoothing, breathing orbs, and guided-tour spotlight morphing.",
+            whenOn = "Uses calm, hardware-accelerated transitions.",
+            whenOff = "Switches screens and tour steps instantly with zero decorative motion.",
+            limitations = "Automatically honors Android's system 'Remove animations' setting.",
+        ),
+        SettingExplanation(
+            id = "privacy_backup_copy",
+            title = "Copy backup JSON",
+            whatItDoes = "Copies your FocusLock preferences and routines to the clipboard as readable JSON text.",
+            limitations = "Session history totals are summarized; nothing leaves your phone unless you paste it somewhere.",
+        ),
+        SettingExplanation(
+            id = "privacy_backup_restore",
+            title = "Restore backup JSON",
+            whatItDoes = "Imports preferences and routines from pasted FocusLock backup JSON.",
+            limitations = "While an active session, locked routine, or Uninstall Lock is active, imported backups cannot weaken locked guards or add Essential apps.",
+        ),
+        SettingExplanation(
+            id = "privacy_delete_data",
+            title = "Delete all local data",
+            whatItDoes = "Erases local session history, routines, allowed apps, and preferences from this device.",
+            limitations = "Automatically locked while Uninstall Lock, a locked routine, or an active focus session is running.",
+        ),
+        SettingExplanation(
+            id = "about_check_updates",
+            title = "Check for updates",
+            whatItDoes = "Opens your official GitHub Releases page in the phone's browser so you can download newer signed APKs.",
+            requirements = "Adds NO INTERNET permission to FocusLock — your browser performs the lookup while FocusLock stays 100% offline.",
+            limitations = "Always install updates signed with the same release keystore so your existing data and locks stay intact.",
+        ),
+    ).associateBy { it.id }
+
+    val bnMap: Map<String, SettingExplanation> by lazy {
+        (SettingsExplanationsBnPart1 + SettingsExplanationsBnPart2).associateBy { it.id }
+    }
+
+    fun get(id: String, isBangla: Boolean = false): SettingExplanation? {
+        return if (isBangla) bnMap[id] ?: all[id] else all[id]
+    }
+}

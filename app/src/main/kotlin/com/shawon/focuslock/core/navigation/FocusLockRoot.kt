@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +78,14 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     INSIGHTS("Insights", AppIcons.Progress),
     PROGRESS("Progress", AppIcons.Trophy),
     SETTINGS("Settings", AppIcons.Settings),
+}
+
+private fun MainTab.localizedLabel(strings: com.shawon.focuslock.core.i18n.AppStrings): String = when (this) {
+    MainTab.HOME -> strings.nav.home
+    MainTab.ROUTINES -> strings.nav.routines
+    MainTab.INSIGHTS -> strings.nav.insights
+    MainTab.PROGRESS -> strings.nav.progress
+    MainTab.SETTINGS -> strings.nav.settings
 }
 
 private enum class AppPickerTarget {
@@ -185,6 +194,12 @@ fun FocusLockRoot(
     LaunchedEffect(currentTab, pickerTarget, routineDraft != null) {
         tourController.dismissTourOnNavigation()
     }
+    LaunchedEffect(prefs.language) {
+        container.protectionStatusManager.refresh()
+    }
+    LaunchedEffect(prefs.language) {
+        container.protectionStatusManager.refresh()
+    }
     LaunchedEffect(coarseSession.isRunning) {
         if (coarseSession.isRunning) {
             tourController.dismissAll()
@@ -222,8 +237,11 @@ fun FocusLockRoot(
     FocusLockTheme(
         themeMode = prefs.themeMode,
         animationsEnabled = prefs.animationsEnabled,
+        appLanguage = prefs.language,
     ) {
         val motionEnabled = FocusTheme.animationsEnabled
+        val rootStrings = FocusTheme.strings
+        SideEffect { tourController.isBangla = rootStrings.isBangla }
         CompositionLocalProvider(LocalTourController provides tourController) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
@@ -237,8 +255,8 @@ fun FocusLockRoot(
                         val allowAdd = isRoutinePicker || !lockState.isEssentialExpansionLocked
 
                         AppPickerScreen(
-                            title = if (isRoutinePicker) "Routine apps" else "Select apps",
-                            subtitle = "Allowed during focus sessions.",
+                            title = if (isRoutinePicker) rootStrings.picker.routineAppsTitle else rootStrings.picker.selectAppsTitle,
+                            subtitle = rootStrings.picker.subtitle,
                             initialSelected = initial,
                             installedAppsRepository = container.installedAppsRepository,
                             allowAddingNew = allowAdd,
@@ -313,6 +331,8 @@ fun FocusLockRoot(
                         }
 
                         if (showSessionHealthDialog) {
+                            val strings = FocusTheme.strings
+                            val ss = strings.session
                             val lastPkg = container.blockingController.state.value.lastEvaluatedPackage
                             AlertDialog(
                                 onDismissRequest = { showSessionHealthDialog = false },
@@ -333,7 +353,7 @@ fun FocusLockRoot(
                                             color = FocusTheme.palette.textSecondary,
                                         )
                                         Text(
-                                            text = "\nAccessibility: ${if (health.accessibilityEnabled) "Live" else "Off"}\nOverlay: ${if (health.overlayGranted) "On" else "Off"}\nSettings guard: ${if (prefs.strictModeEnabled || prefs.blockSettingsInStrictMode) "Armed" else "Off"}\nLast app: ${lastPkg ?: "none"}",
+                                            text = "\n${ss.healthAccLabel}: ${if (health.accessibilityEnabled) ss.healthLive else strings.common.off}\n${ss.healthOverlayLabel}: ${if (health.overlayGranted) ss.healthOn else strings.common.off}\n${ss.healthSettingsGuardLabel}: ${if (prefs.strictModeEnabled || prefs.blockSettingsInStrictMode) ss.healthArmed else strings.common.off}\n${ss.healthLastAppLabel}: ${lastPkg ?: strings.common.none}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = FocusTheme.palette.textMuted,
                                         )
@@ -343,11 +363,11 @@ fun FocusLockRoot(
                                     TextButton(onClick = {
                                         showSessionHealthDialog = false
                                         PermissionManager.openAccessibilitySettings(context)
-                                    }) { Text("Accessibility", color = FocusTheme.palette.accent) }
+                                    }) { Text(ss.accessibilityWord, color = FocusTheme.palette.accent) }
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { showSessionHealthDialog = false }) {
-                                        Text("Close", color = FocusTheme.palette.textSecondary)
+                                        Text(strings.common.close, color = FocusTheme.palette.textSecondary)
                                     }
                                 },
                             )
@@ -404,20 +424,22 @@ fun FocusLockRoot(
                                         containerColor = FocusTheme.palette.background,
                                         tonalElevation = 0.dp,
                                     ) {
+                                        val strings = FocusTheme.strings
                                         MainTab.entries.forEach { tab ->
+                                            val tabLabel = tab.localizedLabel(strings)
                                             NavigationBarItem(
                                                 selected = tab == currentTab,
                                                 onClick = { currentTab = tab },
                                                 icon = {
                                                     Icon(
                                                         imageVector = tab.icon,
-                                                        contentDescription = tab.label,
+                                                        contentDescription = tabLabel,
                                                         modifier = Modifier.size(20.dp),
                                                     )
                                                 },
                                                 label = {
                                                     Text(
-                                                        text = tab.label,
+                                                        text = tabLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         maxLines = 1,
                                                         softWrap = false,
@@ -572,7 +594,7 @@ fun FocusLockRoot(
                 // Screen Learn overview dialog
                 tourController.learnDialogTour?.let { tourId ->
                     LearnScreenDialog(
-                        info = GuidanceContent.screenLearnInfo(tourId),
+                        info = GuidanceContent.screenLearnInfo(tourId, rootStrings.isBangla),
                         onStartTour = { tourController.startTour(tourId) },
                         onDismiss = { tourController.closeLearnDialog() },
                     )

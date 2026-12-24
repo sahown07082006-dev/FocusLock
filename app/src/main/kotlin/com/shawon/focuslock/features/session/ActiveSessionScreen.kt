@@ -53,9 +53,7 @@ import com.shawon.focuslock.domain.model.SessionRecord
 import com.shawon.focuslock.domain.model.SessionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
 
 @Composable
 fun ActiveSessionScreen(
@@ -78,6 +76,9 @@ fun ActiveSessionScreen(
     onOpenProtectionHealth: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ss = strings.session
+    val c = strings.common
     val extensionsRemaining = (dailyExtensionLimit - extensionsUsedToday).coerceAtLeast(0)
     var showParachuteDialog by remember { mutableStateOf(false) }
     var isSubmittingExit by remember { mutableStateOf(false) }
@@ -93,15 +94,15 @@ fun ActiveSessionScreen(
         }
     }
 
-    val endsAtLabel = remember(plannedEndWallMs) {
+    val endsAtLabel = remember(plannedEndWallMs, strings.isBangla) {
         val isMultiDay = (plannedEndWallMs - System.currentTimeMillis()) > 16 * 3600_000L
         val pattern = if (isMultiDay) "EEE, h:mm a" else "h:mm a"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(plannedEndWallMs))
+        TimeUtils.formatDateWithAsciiDigits(plannedEndWallMs, pattern, strings.isBangla)
     }
 
     val topPillLabel = when {
-        strictModeEnabled -> "Strict Mode"
-        protectionHealth.status.isFullyProtected -> "Protected"
+        strictModeEnabled -> ss.strictMode
+        protectionHealth.status.isFullyProtected -> ss.protectedPill
         else -> protectionHealth.headline
     }
     val topPillTint = when {
@@ -142,11 +143,12 @@ fun ActiveSessionScreen(
                 )
                 if (flashlightAvailable) {
                     StatusPill(
-                        label = if (flashlightOn) "Torch On" else "Torch",
+                        label = if (flashlightOn) ss.torchOn else ss.torch,
                         tint = if (flashlightOn) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
                         background = if (flashlightOn) FocusTheme.palette.accentSoft else FocusTheme.palette.surface,
                         icon = AppIcons.Flashlight,
                         onClick = onToggleFlashlight,
+                        modifier = Modifier.tourTarget(tour, "session_torch_pill"),
                     )
                 }
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ACTIVE_SESSION) })
@@ -187,9 +189,9 @@ fun ActiveSessionScreen(
             if (dailyExtensionLimit > 0) {
                 SecondaryActionButton(
                     text = if (extensionsRemaining > 0) {
-                        "Extend +${extensionMinutes}m ($extensionsRemaining left)"
+                        "${ss.extendPrefix} +$extensionMinutes${strings.time.unitMin} ($extensionsRemaining ${ss.leftWord})"
                     } else {
-                        "Extension limit reached"
+                        ss.extensionLimitReached
                     },
                     icon = AppIcons.Plus,
                     enabled = extensionsRemaining > 0,
@@ -211,7 +213,7 @@ fun ActiveSessionScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Exit locked during Strict Mode",
+                            text = ss.exitLockedStrict,
                             style = MaterialTheme.typography.labelLarge,
                             color = FocusTheme.palette.textSecondary,
                         )
@@ -219,7 +221,7 @@ fun ActiveSessionScreen(
                 }
             } else {
                 SecondaryActionButton(
-                    text = "Emergency exit ($parachuteTokens left)",
+                    text = "${ss.emergencyExit} ($parachuteTokens ${ss.leftWord})",
                     icon = AppIcons.Parachute,
                     contentColor = if (parachuteTokens > 0) FocusTheme.palette.danger else FocusTheme.palette.textMuted,
                     enabled = parachuteTokens > 0 && !isSubmittingExit,
@@ -245,7 +247,7 @@ fun ActiveSessionScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Emergency exit",
+                        text = ss.emergencyExit,
                         style = MaterialTheme.typography.titleLarge,
                         color = FocusTheme.palette.textPrimary,
                     )
@@ -270,7 +272,7 @@ fun ActiveSessionScreen(
                                     color = FocusTheme.palette.textPrimary,
                                 )
                                 Text(
-                                    text = if (isInhale) "Inhale" else "Exhale",
+                                    text = if (isInhale) ss.inhale else ss.exhale,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = FocusTheme.palette.accent,
                                 )
@@ -278,14 +280,14 @@ fun ActiveSessionScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Take a slow breath • $parachuteTokens Parachute left",
+                            text = "$parachuteTokens ${ss.breathPromptSuffix}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = FocusTheme.palette.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                     } else {
                         Text(
-                            text = "Uses 1 Parachute token and saves your elapsed time.",
+                            text = ss.parachuteConfirmBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = FocusTheme.palette.textSecondary,
                         )
@@ -304,14 +306,14 @@ fun ActiveSessionScreen(
                     },
                 ) {
                     Text(
-                        text = if (cooldownRemaining > 0) "Wait (${cooldownRemaining}s)" else "End session",
+                        text = if (cooldownRemaining > 0) "${ss.waitPrefix} (${cooldownRemaining}${strings.time.unitSec})" else ss.endSession,
                         color = if (ready) FocusTheme.palette.danger else FocusTheme.palette.textMuted,
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showParachuteDialog = false }) {
-                    Text("Keep focusing", color = FocusTheme.palette.accent)
+                    Text(ss.keepFocusing, color = FocusTheme.palette.accent)
                 }
             },
         )
@@ -326,6 +328,7 @@ private fun SessionCountdownLeaf(
     timerModifier: Modifier = Modifier,
 ) {
     val snapshot by snapshotFlow.collectAsState()
+    val ss = FocusTheme.strings.session
     val countdownText = TimeUtils.formatCountdown(snapshot.remainingMillis)
     val countdownStyle = if (countdownText.length > 7) {
         MaterialTheme.typography.displayMedium
@@ -360,7 +363,7 @@ private fun SessionCountdownLeaf(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Ends $endsAtLabel",
+                    text = "${ss.endsPrefix} $endsAtLabel",
                     style = MaterialTheme.typography.labelMedium,
                     color = FocusTheme.palette.textMuted,
                 )
@@ -382,7 +385,7 @@ private fun SessionCountdownLeaf(
                 color = FocusTheme.palette.surfaceStroke,
             )
             Text(
-                text = "Stay Focused",
+                text = ss.stayFocused,
                 style = MaterialTheme.typography.labelLarge,
                 color = FocusTheme.palette.textSecondary,
             )
@@ -400,12 +403,14 @@ fun SessionCompletionScreen(
     record: SessionRecord,
     onDone: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val ss = strings.session
     val completed = record.status == SessionStatus.COMPLETED
     val title = when (record.exitReason) {
-        SessionExitReason.COMPLETED -> "Session complete"
-        SessionExitReason.PARACHUTE -> "Emergency exit used"
-        SessionExitReason.SYSTEM_INTERRUPTION -> "Session interrupted"
-        else -> "Session ended"
+        SessionExitReason.COMPLETED -> ss.sessionComplete
+        SessionExitReason.PARACHUTE -> ss.emergencyExitUsed
+        SessionExitReason.SYSTEM_INTERRUPTION -> ss.sessionInterrupted
+        else -> ss.sessionEnded
     }
     val rippleColor = if (completed) FocusTheme.palette.accent else FocusTheme.palette.warning
 
@@ -418,7 +423,7 @@ fun SessionCompletionScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             StatusPill(
-                label = if (completed) "Completed" else "Ended early",
+                label = if (completed) ss.completedBadge else ss.endedEarlyBadge,
                 tint = if (completed) FocusTheme.palette.success else FocusTheme.palette.warning,
                 background = if (completed) FocusTheme.palette.successSoft else FocusTheme.palette.warningSoft,
                 icon = if (completed) AppIcons.Check else AppIcons.Info,
@@ -432,26 +437,26 @@ fun SessionCompletionScreen(
             )
             Spacer(Modifier.height(FocusSpacing.sm))
             Text(
-                text = TimeUtils.formatDurationMillisShort(record.actualElapsedMs),
+                text = TimeUtils.formatDurationMillisShort(record.actualElapsedMs, strings.time),
                 style = MaterialTheme.typography.displayMedium,
                 color = FocusTheme.palette.accent,
             )
             Spacer(Modifier.height(FocusSpacing.xl))
             FocusCard(padding = FocusSpacing.lg) {
-                CompletionRow("Focused", TimeUtils.formatDurationMillisShort(record.actualElapsedMs))
+                CompletionRow(ss.focusedLabel, TimeUtils.formatDurationMillisShort(record.actualElapsedMs, strings.time))
                 Spacer(Modifier.height(10.dp))
                 FocusDivider()
                 Spacer(Modifier.height(10.dp))
-                CompletionRow("Planned", TimeUtils.formatDurationMillisShort(record.plannedDurationMs))
+                CompletionRow(ss.plannedLabel, TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time))
                 if (record.extensionCount > 0) {
                     Spacer(Modifier.height(10.dp))
                     FocusDivider()
                     Spacer(Modifier.height(10.dp))
-                    CompletionRow("Extensions", "${record.extensionCount}")
+                    CompletionRow(ss.extensionsLabel, "${record.extensionCount}")
                 }
             }
             Spacer(Modifier.height(FocusSpacing.xxl))
-            PrimaryActionButton(text = "Done", onClick = onDone)
+            PrimaryActionButton(text = strings.common.done, onClick = onDone)
         }
     }
 }

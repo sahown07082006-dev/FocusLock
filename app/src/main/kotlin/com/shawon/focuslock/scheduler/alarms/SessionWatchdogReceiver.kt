@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.blocking.FocusAccessibilityService
+import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.services.FocusForegroundService
 import com.shawon.focuslock.session.SessionWatchdog
@@ -64,10 +65,11 @@ class SessionWatchdogReceiver : BroadcastReceiver() {
                 val protectionMissing = !accLive || (!prefs.stealthModeNoFgs && !fgsLive)
 
                 if (protectionMissing && remaining > 0L) {
+                    val ss = AppStringsProvider.get(context, prefs.language).session
                     SessionWatchdog.postAccountabilityNotification(
                         context = context,
-                        title = "Focus session active",
-                        message = "${TimeUtils.formatCountdown(remaining)} remaining · Protection paused. Tap to resume.",
+                        title = ss.notifPausedTitle,
+                        message = String.format(ss.notifPausedFmt, TimeUtils.formatCountdown(remaining)),
                     )
                 }
 

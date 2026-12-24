@@ -17,7 +17,10 @@ import com.shawon.focuslock.blocking.AccessibilityAutoHeal
 import com.shawon.focuslock.blocking.DetectionSource
 import com.shawon.focuslock.blocking.FocusAccessibilityService
 import com.shawon.focuslock.blocking.UsageStatsFallbackDetector
+import com.shawon.focuslock.core.i18n.AppStringsProvider
+import com.shawon.focuslock.core.i18n.SessionStrings
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -194,10 +197,13 @@ class FocusForegroundService : Service() {
         )
 
         val formatted = TimeUtils.formatCountdown(remainingMillis)
-        val health = (application as? FocusLockApp)?.container?.protectionStatusManager?.health?.value
+        val container = (application as? FocusLockApp)?.container
+        val lang = container?.preferencesStore?.current()?.language ?: AppLanguage.SYSTEM
+        val ss = AppStringsProvider.get(this, lang).session
+        val health = container?.protectionStatusManager?.health?.value
         val contentText = when {
-            health?.status?.isFullyProtected == true -> "Protected · $formatted remaining"
-            else -> "$formatted remaining · Protection limited"
+            health?.status?.isFullyProtected == true -> String.format(ss.notifProtectedFmt, formatted)
+            else -> String.format(ss.notifLimitedFmt, formatted)
         }
 
         return Notification.Builder(this, CHANNEL_ID)
@@ -215,12 +221,14 @@ class FocusForegroundService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        val lang = (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: AppLanguage.SYSTEM
+        val ss: SessionStrings = AppStringsProvider.get(this, lang).session
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Active Focus Sessions",
+            ss.notifChannelName,
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Shows the remaining countdown while a focus session is active."
+            description = ss.notifChannelDesc
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)

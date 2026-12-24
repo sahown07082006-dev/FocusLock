@@ -1,10 +1,22 @@
 package com.shawon.focuslock.core.guidance
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -47,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -81,7 +96,7 @@ fun HelpIconButton(
 ) {
     FocusIconButton(
         icon = AppIcons.Help,
-        contentDescription = "Help and guided tour",
+        contentDescription = FocusTheme.strings.common.helpCd,
         onClick = onClick,
         size = 34.dp,
         iconSize = 18.dp,
@@ -126,6 +141,8 @@ fun ScreenHelpBottomSheet(
     onReplayIntro: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -154,14 +171,14 @@ fun ScreenHelpBottomSheet(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "${tourId.title} Help",
+                        text = if (isBn) "${tourId.localizedTitle(true)} সহায়তা" else "${tourId.title} Help",
                         style = MaterialTheme.typography.titleLarge,
                         color = FocusTheme.palette.textPrimary,
                     )
                 }
                 if (isCompleted) {
                     StatusPill(
-                        label = "Viewed",
+                        label = if (isBn) "দেখা হয়েছে" else "Viewed",
                         tint = FocusTheme.palette.success,
                         background = FocusTheme.palette.successSoft,
                         icon = AppIcons.Check,
@@ -174,7 +191,7 @@ fun ScreenHelpBottomSheet(
                 containerColor = FocusTheme.palette.surfaceElevated,
             ) {
                 FocusListRow(
-                    title = "Learn about this screen",
+                    title = if (isBn) "এই স্ক্রিন সম্পর্কে জানুন" else "Learn about this screen",
                     icon = AppIcons.Info,
                     onClick = onLearnScreen,
                     trailing = {
@@ -188,7 +205,7 @@ fun ScreenHelpBottomSheet(
                 )
                 FocusDivider(horizontalPadding = FocusSpacing.lg)
                 FocusListRow(
-                    title = if (isCompleted) "Replay guided tour" else "Start guided tour",
+                    title = if (isBn) { if (isCompleted) "গাইডেড ট্যুর আবার দেখুন" else "গাইডেড ট্যুর শুরু করুন" } else { if (isCompleted) "Replay guided tour" else "Start guided tour" },
                     icon = AppIcons.Play,
                     onClick = onStartTour,
                     trailing = {
@@ -203,7 +220,7 @@ fun ScreenHelpBottomSheet(
                 if (showReplayIntro && tourId != TourId.INTRO) {
                     FocusDivider(horizontalPadding = FocusSpacing.lg)
                     FocusListRow(
-                        title = "Replay welcome tour",
+                        title = if (isBn) "স্বাগতম ট্যুর আবার দেখুন" else "Replay welcome tour",
                         icon = AppIcons.Leaf,
                         onClick = onReplayIntro,
                         trailing = {
@@ -229,6 +246,8 @@ fun LearnScreenDialog(
     onStartTour: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FocusRadius.modal),
@@ -272,12 +291,12 @@ fun LearnScreenDialog(
         },
         confirmButton = {
             TextButton(onClick = onStartTour) {
-                Text("Start guided tour", color = FocusTheme.palette.accent)
+                Text(if (isBn) "গাইডেড ট্যুর শুরু করুন" else "Start guided tour", color = FocusTheme.palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FocusTheme.palette.textSecondary)
+                Text(strings.common.close, color = FocusTheme.palette.textSecondary)
             }
         },
     )
@@ -289,6 +308,7 @@ fun SettingExplanationSheet(
     explanation: SettingExplanation,
     onDismiss: () -> Unit,
 ) {
+    val isBn = FocusTheme.strings.isBangla
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -328,14 +348,14 @@ fun SettingExplanationSheet(
             }
 
             ExplanationSectionCard(
-                label = "What it does",
+                label = if (isBn) "এটি কী করে" else "What it does",
                 body = explanation.whatItDoes,
                 accentColor = FocusTheme.palette.accent,
             )
 
             explanation.whenOn?.let {
                 ExplanationSectionCard(
-                    label = "When ON",
+                    label = if (isBn) "চালু থাকলে" else "When ON",
                     body = it,
                     accentColor = FocusTheme.palette.success,
                 )
@@ -343,7 +363,7 @@ fun SettingExplanationSheet(
 
             explanation.whenOff?.let {
                 ExplanationSectionCard(
-                    label = "When OFF",
+                    label = if (isBn) "বন্ধ থাকলে" else "When OFF",
                     body = it,
                     accentColor = FocusTheme.palette.textSecondary,
                 )
@@ -351,7 +371,7 @@ fun SettingExplanationSheet(
 
             explanation.requirements?.let {
                 ExplanationSectionCard(
-                    label = "Requirements",
+                    label = if (isBn) "প্রয়োজনীয়তা" else "Requirements",
                     body = it,
                     accentColor = FocusTheme.palette.accent,
                 )
@@ -359,14 +379,14 @@ fun SettingExplanationSheet(
 
             explanation.limitations?.let {
                 ExplanationSectionCard(
-                    label = "Important limitations",
+                    label = if (isBn) "গুরুত্বপূর্ণ সীমাবদ্ধতা" else "Important limitations",
                     body = it,
                     accentColor = FocusTheme.palette.warning,
                 )
             }
 
             Spacer(Modifier.height(4.dp))
-            PrimaryActionButton(text = "Got it", onClick = onDismiss)
+            PrimaryActionButton(text = if (isBn) "বুঝেছি" else "Got it", onClick = onDismiss)
             Spacer(Modifier.height(FocusSpacing.sm))
         }
     }
@@ -411,11 +431,24 @@ fun GuidedTourHostOverlay(
         controller.skipTour()
     }
 
+    val animate = FocusTheme.animationsEnabled
+    val scrimAlpha = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(activeTour, animate) {
+        if (animate) {
+            scrimAlpha.snapTo(0f)
+            scrimAlpha.animateTo(1f, tween(FocusMotion.NORMAL_MS, easing = FocusMotion.Easing))
+        } else {
+            scrimAlpha.snapTo(1f)
+        }
+    }
+
     if (activeTour == TourId.INTRO) {
         IntroTourOverlay(
             step = step,
             stepIndex = controller.currentStepIndex,
             totalSteps = totalSteps,
+            forward = controller.isSteppingForward,
+            scrimAlpha = scrimAlpha.value,
             onBack = { controller.previousStep() },
             onNext = { controller.nextStep() },
             onSkip = { controller.skipTour() },
@@ -425,12 +458,12 @@ fun GuidedTourHostOverlay(
     }
 
     LaunchedEffect(activeTour, controller.currentStepIndex) {
-        delay(40L)
+        delay(45L)
         controller.ensureCurrentTargetVisible()
     }
 
-    val animate = FocusTheme.animationsEnabled
     val density = LocalDensity.current
+    var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
 
     val targetRect = controller.currentTargetRect()
@@ -441,73 +474,124 @@ fun GuidedTourHostOverlay(
     val padPx = with(density) { 6.dp.toPx() }
     val cornerPx = with(density) { 16.dp.toPx() }
     val strokePx = with(density) { 2.dp.toPx() }
+    val glowStrokePx = with(density) { 5.dp.toPx() }
     val accent = FocusTheme.palette.accent
 
-    AnimatedVisibility(
-        visible = true,
-        enter = fadeIn(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
-        exit = fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
+    val fallbackRect = Rect(
+        left = (containerWidthPx * 0.5f) - 1f,
+        top = (containerHeightPx * 0.5f) - 1f,
+        right = (containerWidthPx * 0.5f) + 1f,
+        bottom = (containerHeightPx * 0.5f) + 1f,
+    )
+    val rawGoal = targetRect ?: fallbackRect
+    val hasValidTarget = targetRect != null && targetRect.width > 0f && targetRect.height > 0f
+
+    val morphSpec = spring<Float>(
+        dampingRatio = 0.86f,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val animLeft by animateFloatAsState(
+        targetValue = (rawGoal.left - padPx).coerceAtLeast(0f),
+        animationSpec = if (animate) morphSpec else tween(0),
+        label = "spotLeft",
+    )
+    val animTop by animateFloatAsState(
+        targetValue = (rawGoal.top - padPx).coerceAtLeast(0f),
+        animationSpec = if (animate) morphSpec else tween(0),
+        label = "spotTop",
+    )
+    val animRight by animateFloatAsState(
+        targetValue = (rawGoal.right + padPx).coerceAtMost(containerWidthPx.coerceAtLeast(1f)),
+        animationSpec = if (animate) morphSpec else tween(0),
+        label = "spotRight",
+    )
+    val animBottom by animateFloatAsState(
+        targetValue = (rawGoal.bottom + padPx).coerceAtMost(containerHeightPx.coerceAtLeast(1f)),
+        animationSpec = if (animate) morphSpec else tween(0),
+        label = "spotBottom",
+    )
+
+    val pulseAlpha = if (animate && hasValidTarget) {
+        val infinite = rememberInfiniteTransition(label = "spotPulse")
+        val p by infinite.animateFloat(
+            initialValue = 0.16f,
+            targetValue = 0.42f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "spotPulseAlpha",
+        )
+        p
+    } else {
+        0.24f
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = scrimAlpha.value }
+            .onGloballyPositioned { coords ->
+                containerWidthPx = coords.size.width.toFloat()
+                containerHeightPx = coords.size.height.toFloat()
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { }
+            },
     ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+        ) {
+            drawRect(color = Color.Black.copy(alpha = 0.70f))
+            if (hasValidTarget) {
+                val w = (animRight - animLeft).coerceAtLeast(1f)
+                val h = (animBottom - animTop).coerceAtLeast(1f)
+
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(animLeft, animTop),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    blendMode = BlendMode.Clear,
+                )
+                drawRoundRect(
+                    color = accent.copy(alpha = pulseAlpha),
+                    topLeft = Offset(animLeft, animTop),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = glowStrokePx),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(animLeft, animTop),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { coords ->
-                    containerHeightPx = coords.size.height.toFloat()
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures { }
-                },
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = FocusSpacing.screenHorizontal, vertical = 18.dp),
+            contentAlignment = if (placeAtBottom) Alignment.BottomCenter else Alignment.TopCenter,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-            ) {
-                drawRect(color = Color.Black.copy(alpha = 0.68f))
-                if (targetRect != null && targetRect.width > 0f && targetRect.height > 0f) {
-                    val left = (targetRect.left - padPx).coerceAtLeast(0f)
-                    val top = (targetRect.top - padPx).coerceAtLeast(0f)
-                    val right = (targetRect.right + padPx).coerceAtMost(size.width)
-                    val bottom = (targetRect.bottom + padPx).coerceAtMost(size.height)
-                    val w = (right - left).coerceAtLeast(1f)
-                    val h = (bottom - top).coerceAtLeast(1f)
-
-                    drawRoundRect(
-                        color = Color.Transparent,
-                        topLeft = Offset(left, top),
-                        size = Size(w, h),
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                        blendMode = BlendMode.Clear,
-                    )
-                    drawRoundRect(
-                        color = accent,
-                        topLeft = Offset(left, top),
-                        size = Size(w, h),
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                        style = Stroke(width = strokePx),
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = FocusSpacing.screenHorizontal, vertical = 18.dp),
-                contentAlignment = if (placeAtBottom) Alignment.BottomCenter else Alignment.TopCenter,
-            ) {
-                TourBubbleCard(
-                    tourTitle = activeTour.title,
-                    step = step,
-                    stepIndex = controller.currentStepIndex,
-                    totalSteps = totalSteps,
-                    onBack = { controller.previousStep() },
-                    onNext = { controller.nextStep() },
-                    onSkip = { controller.skipTour() },
-                    onFinish = { controller.finishTour() },
-                )
-            }
+            TourBubbleCard(
+                tourTitle = activeTour.localizedTitle(FocusTheme.strings.isBangla),
+                step = step,
+                stepIndex = controller.currentStepIndex,
+                totalSteps = totalSteps,
+                forward = controller.isSteppingForward,
+                onBack = { controller.previousStep() },
+                onNext = { controller.nextStep() },
+                onSkip = { controller.skipTour() },
+                onFinish = { controller.finishTour() },
+            )
         }
     }
 }
@@ -517,6 +601,8 @@ private fun IntroTourOverlay(
     step: TourStep,
     stepIndex: Int,
     totalSteps: Int,
+    forward: Boolean,
+    scrimAlpha: Float,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
@@ -525,7 +611,8 @@ private fun IntroTourOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.68f))
+            .graphicsLayer { alpha = scrimAlpha }
+            .background(Color.Black.copy(alpha = 0.70f))
             .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -533,10 +620,11 @@ private fun IntroTourOverlay(
         contentAlignment = Alignment.Center,
     ) {
         TourBubbleCard(
-            tourTitle = "Welcome Guide",
+            tourTitle = if (FocusTheme.strings.isBangla) "স্বাগতম গাইড" else "Welcome Guide",
             step = step,
             stepIndex = stepIndex,
             totalSteps = totalSteps,
+            forward = forward,
             onBack = onBack,
             onNext = onNext,
             onSkip = onSkip,
@@ -551,14 +639,24 @@ private fun TourBubbleCard(
     step: TourStep,
     stepIndex: Int,
     totalSteps: Int,
+    forward: Boolean,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
     onFinish: () -> Unit,
 ) {
+    val animate = FocusTheme.animationsEnabled
+    val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     val isFirst = stepIndex == 0
     val isLast = stepIndex >= totalSteps - 1
     val shape = RoundedCornerShape(FocusRadius.feature)
+    val progressTarget = ((stepIndex + 1).toFloat() / totalSteps.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressTarget,
+        animationSpec = tween(FocusMotion.duration(FocusMotion.NORMAL_MS, animate), easing = FocusMotion.Easing),
+        label = "tourProgress",
+    )
 
     Column(
         modifier = Modifier
@@ -574,12 +672,12 @@ private fun TourBubbleCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusPill(
-                label = "${stepIndex + 1} of $totalSteps • $tourTitle",
+                label = if (isBn) "${stepIndex + 1} / $totalSteps • $tourTitle" else "${stepIndex + 1} of $totalSteps • $tourTitle",
                 tint = FocusTheme.palette.accent,
                 background = FocusTheme.palette.accentSoft,
             )
             Text(
-                text = "Skip",
+                text = strings.common.skip,
                 style = MaterialTheme.typography.labelLarge,
                 color = FocusTheme.palette.textSecondary,
                 modifier = Modifier
@@ -589,21 +687,51 @@ private fun TourBubbleCard(
             )
         }
 
+        Spacer(Modifier.height(10.dp))
+
+        LinearProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.5.dp)
+                .clip(RoundedCornerShape(FocusRadius.pill)),
+            color = FocusTheme.palette.accent,
+            trackColor = FocusTheme.palette.surfaceElevated,
+        )
+
         Spacer(Modifier.height(12.dp))
 
-        Text(
-            text = step.title,
-            style = MaterialTheme.typography.titleLarge,
-            color = FocusTheme.palette.textPrimary,
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-            text = step.description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = FocusTheme.palette.textSecondary,
-        )
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val ms = FocusMotion.duration(FocusMotion.NORMAL_MS, animate)
+                val dir = if (forward) 1 else -1
+                (slideInHorizontally(tween(ms, easing = FocusMotion.Easing)) { it / 6 * dir } +
+                    fadeIn(tween(ms, easing = FocusMotion.Easing))) togetherWith
+                    (slideOutHorizontally(tween(ms, easing = FocusMotion.Easing)) { -it / 6 * dir } +
+                        fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate), easing = FocusMotion.Easing)))
+            },
+            label = "tourStepBody",
+        ) { current ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = current.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = current.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
 
@@ -613,13 +741,13 @@ private fun TourBubbleCard(
         ) {
             if (!isFirst) {
                 SecondaryActionButton(
-                    text = "Back",
+                    text = strings.common.back,
                     onClick = onBack,
                     modifier = Modifier.weight(0.9f),
                 )
             }
             PrimaryActionButton(
-                text = if (isLast) "Finish" else "Next",
+                text = if (isLast) strings.common.finish else strings.common.next,
                 onClick = if (isLast) onFinish else onNext,
                 modifier = Modifier.weight(1.2f),
             )

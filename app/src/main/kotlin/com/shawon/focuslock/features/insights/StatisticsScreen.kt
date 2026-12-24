@@ -32,6 +32,8 @@ fun StatisticsScreen(
     recentSessions: List<SessionRecord>,
     showTitle: Boolean = true,
 ) {
+    val strings = FocusTheme.strings
+    val ins = strings.insights
     val terminalSessions = recentSessions.filter { it.status.isTerminal }.take(15)
 
     Column(
@@ -43,7 +45,7 @@ fun StatisticsScreen(
     ) {
         if (showTitle) {
             Text(
-                text = "Statistics",
+                text = ins.statsTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = FocusTheme.palette.textPrimary,
             )
@@ -54,13 +56,13 @@ fun StatisticsScreen(
             horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
         ) {
             InsightsMetricTile(
-                label = "This week",
-                value = TimeUtils.formatDurationMillisShort(stats.weeklyFocusedMs),
+                label = ins.thisWeek,
+                value = TimeUtils.formatDurationMillisShort(stats.weeklyFocusedMs, strings.time),
                 modifier = Modifier.weight(1f),
             )
             InsightsMetricTile(
-                label = "All time",
-                value = TimeUtils.formatDurationMillisShort(stats.totalFocusedMs),
+                label = ins.allTime,
+                value = TimeUtils.formatDurationMillisShort(stats.totalFocusedMs, strings.time),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -69,18 +71,18 @@ fun StatisticsScreen(
             horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
         ) {
             InsightsMetricTile(
-                label = "Completed",
+                label = ins.completed,
                 value = "${stats.completedSessions}",
                 modifier = Modifier.weight(1f),
             )
             InsightsMetricTile(
-                label = "Avg session",
-                value = TimeUtils.formatDurationMillisShort(stats.averageSessionMs),
+                label = ins.avgSession,
+                value = TimeUtils.formatDurationMillisShort(stats.averageSessionMs, strings.time),
                 modifier = Modifier.weight(1f),
             )
         }
 
-        SectionHeader(title = "LAST 14 DAYS")
+        SectionHeader(title = ins.last14DaysCaps)
         FocusCard(padding = FocusSpacing.lg) {
             InsightsHistoryBarChart(history = stats.dailyHistory)
             Spacer(Modifier.height(8.dp))
@@ -94,19 +96,19 @@ fun StatisticsScreen(
                     color = FocusTheme.palette.textMuted,
                 )
                 Text(
-                    text = "Today",
+                    text = ins.todayLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = FocusTheme.palette.textMuted,
                 )
             }
         }
 
-        SectionHeader(title = "RECENT SESSIONS")
+        SectionHeader(title = ins.recentSessionsCaps)
         if (terminalSessions.isEmpty()) {
             EmptyStateView(
                 icon = AppIcons.Clock,
-                title = "No sessions yet",
-                subtitle = "Completed sessions will appear here.",
+                title = ins.noSessionsYet,
+                subtitle = ins.noSessionsStatsSub,
             )
         } else {
             FocusCard(padding = 0.dp) {

@@ -10,8 +10,12 @@ data class OemGuidance(
 
 object OemGuidanceProvider {
 
-    fun getGuidance(manufacturer: String = Build.MANUFACTURER.orEmpty()): OemGuidance {
+    fun getGuidance(
+        manufacturer: String = Build.MANUFACTURER.orEmpty(),
+        isBangla: Boolean = false,
+    ): OemGuidance {
         val lower = manufacturer.lowercase()
+        if (isBangla) return getBanglaGuidance(manufacturer, lower)
         return when {
             lower.contains("xiaomi") || lower.contains("redmi") || lower.contains("poco") -> OemGuidance(
                 manufacturerName = manufacturer.ifBlank { "Xiaomi / Redmi / Poco" },
@@ -69,5 +73,63 @@ object OemGuidanceProvider {
                 ),
             )
         }
+    }
+
+    private fun getBanglaGuidance(manufacturer: String, lower: String): OemGuidance = when {
+        lower.contains("xiaomi") || lower.contains("redmi") || lower.contains("poco") -> OemGuidance(
+            manufacturerName = manufacturer.ifBlank { "Xiaomi / Redmi / Poco" },
+            title = "MIUI / HyperOS ব্যাকগ্রাউন্ড নির্ভরযোগ্যতা",
+            steps = listOf(
+                "App Info > Battery saver-এ গিয়ে No restrictions নির্বাচন করুন।",
+                "সুযোগ থাকলে FocusLock-এর জন্য Autostart চালু করুন।",
+                "সেশন মাঝপথে বন্ধ হলে Recents স্ক্রিনে FocusLock লক করে রাখুন।",
+                "Accessibility সীমাবদ্ধ দেখালে App Info > More > Allow restricted settings চালু করুন।",
+            ),
+        )
+        lower.contains("samsung") -> OemGuidance(
+            manufacturerName = "Samsung",
+            title = "One UI ব্যাকগ্রাউন্ড নির্ভরযোগ্যতা",
+            steps = listOf(
+                "App Info > Battery-তে গিয়ে Unrestricted বেছে নিন।",
+                "Device Care > Battery > Background usage limits-এ Never sleeping apps-এ FocusLock যোগ করুন।",
+                "সিস্টেম আপডেটের পর Accessibility চালু আছে কি না নিশ্চিত করুন।",
+            ),
+        )
+        lower.contains("vivo") || lower.contains("iqoo") -> OemGuidance(
+            manufacturerName = manufacturer.ifBlank { "Vivo" },
+            title = "Funtouch / OriginOS নির্ভরযোগ্যতা",
+            steps = listOf(
+                "App Info > Battery-তে গিয়ে high background power usage অনুমতি দিন।",
+                "ফোনের Security/iManager অ্যাপে থাকলে Autostart চালু করুন।",
+                "ফোন রিস্টার্টের পর Accessibility অনুমতি আবার যাচাই করুন।",
+            ),
+        )
+        lower.contains("oppo") || lower.contains("realme") || lower.contains("oneplus") -> OemGuidance(
+            manufacturerName = manufacturer.ifBlank { "Oppo / Realme / OnePlus" },
+            title = "ColorOS / Realme UI নির্ভরযোগ্যতা",
+            steps = listOf(
+                "App Info > Battery usage-এ Allow background activity চালু করুন।",
+                "ডিভাইস সেটিংসে থাকলে Auto-launch চালু রাখুন।",
+                "Android 13+ সাইডলোড অ্যাপে Accessibility অন করতে App Info থেকে Allow restricted settings চালু করুন।",
+            ),
+        )
+        lower.contains("huawei") || lower.contains("honor") -> OemGuidance(
+            manufacturerName = manufacturer.ifBlank { "Huawei / Honor" },
+            title = "EMUI / MagicOS নির্ভরযোগ্যতা",
+            steps = listOf(
+                "App Info > Battery > App launch-এ Manage manually চালু করুন।",
+                "Auto-launch এবং Run in background চালু রাখুন।",
+                "সিস্টেম ব্যাকগ্রাউন্ড সার্ভিস বন্ধ করলে Accessibility স্ট্যাটাস পুনরায় যাচাই করুন।",
+            ),
+        )
+        else -> OemGuidance(
+            manufacturerName = manufacturer.ifBlank { "Android" },
+            title = "ব্যাকগ্রাউন্ডে FocusLock সচল রাখুন",
+            steps = listOf(
+                "স্ক্রিন বন্ধ হলে সেশন থেমে গেলে App Info-তে Battery usage Unrestricted করুন।",
+                "সময়মতো সুরক্ষা আপডেটের জন্য Accessibility ও Notifications চালু রাখুন।",
+                "Android 13+-এ সাইডলোড করলে Accessibility অন করতে App Info মেনু > Allow restricted settings চালু করুন।",
+            ),
+        )
     }
 }

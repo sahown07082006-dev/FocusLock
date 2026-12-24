@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import com.shawon.focuslock.blocking.BlockingController
 import com.shawon.focuslock.blocking.FocusAccessibilityService
+import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.time.SessionClock
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.data.local.datastore.PreferencesStore
@@ -182,8 +183,9 @@ class SessionCoordinator(
                 }
 
                 val prefs = preferencesStore.current()
+                val ss = AppStringsProvider.get(context, prefs.language).session
                 val exitReport = withContext(Dispatchers.IO) {
-                    ProcessExitMonitor.findLatestExitSince(context, existing.startWallMs)
+                    ProcessExitMonitor.findLatestExitSince(context, existing.startWallMs, prefs.language)
                 }
 
                 if (clockWentBackward && !prefs.strictModeEnabled) {
@@ -203,7 +205,7 @@ class SessionCoordinator(
                         extensionsUsedToday = extToday,
                         isRunning = false,
                         needsRecovery = true,
-                        interruptionNotice = "System clock changed during an active session.",
+                        interruptionNotice = ss.recoveryClockChanged,
                     )
                     onProtectionRefresh()
                 } else {
@@ -216,7 +218,7 @@ class SessionCoordinator(
                     )
                     withContext(Dispatchers.IO) { sessionRepository.saveSession(resumed) }
                     val notice = when {
-                        rebooted -> "Session auto-resumed after device restart."
+                        rebooted -> ss.recoveryRebooted
                         else -> exitReport?.label
                     }
                     val startError = syncService(remaining)

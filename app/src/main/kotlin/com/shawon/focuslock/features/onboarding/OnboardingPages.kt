@@ -37,12 +37,16 @@ import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.guidance.LocalTourController
+import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.i18n.OnboardingStrings
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.ProtectionHealth
 
 @Composable
 fun WelcomePage() {
+    val ob = FocusTheme.strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -65,14 +69,14 @@ fun WelcomePage() {
         }
         Spacer(Modifier.height(28.dp))
         Text(
-            text = "Take back your time.",
+            text = ob.welcomeTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Intentional focus sessions. Offline-first and private.",
+            text = ob.welcomeSub,
             style = MaterialTheme.typography.bodyLarge,
             color = FocusTheme.palette.textSecondary,
             textAlign = TextAlign.Center,
@@ -85,6 +89,9 @@ fun FocusGoalPage(
     selectedGoal: FocusGoal,
     onSelectGoal: (FocusGoal) -> Unit,
 ) {
+    val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -92,19 +99,22 @@ fun FocusGoalPage(
             .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
     ) {
         Text(
-            text = "Primary focus",
+            text = ob.goalTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Suggests your starting session length.",
+            text = ob.goalSub,
             style = MaterialTheme.typography.bodyMedium,
             color = FocusTheme.palette.textSecondary,
         )
         Spacer(Modifier.height(20.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().tourTarget(tour, "onboard_goal_list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             FocusGoal.entries.forEach { goal ->
                 val isSelected = goal == selectedGoal
                 val shape = RoundedCornerShape(FocusRadius.card)
@@ -129,13 +139,13 @@ fun FocusGoalPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = goal.label,
+                        text = goal.localizedLabel(ob),
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = TimeUtils.formatDurationMinutes(goal.suggestedMinutes),
+                            text = TimeUtils.formatDurationMinutes(goal.suggestedMinutes, strings.time),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (isSelected) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
                         )
@@ -143,7 +153,7 @@ fun FocusGoalPage(
                             Spacer(Modifier.width(8.dp))
                             Icon(
                                 imageVector = AppIcons.Check,
-                                contentDescription = "Selected",
+                                contentDescription = strings.picker.selectedCd,
                                 tint = FocusTheme.palette.accent,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -160,6 +170,9 @@ fun EssentialAppsPage(
     allowedCount: Int,
     onOpenPicker: () -> Unit,
 ) {
+    val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -167,26 +180,29 @@ fun EssentialAppsPage(
             .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
     ) {
         Text(
-            text = "Essential apps",
+            text = ob.essentialsTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "These stay usable during sessions. Calls and keyboard are always exempt.",
+            text = ob.essentialsSub,
             style = MaterialTheme.typography.bodyMedium,
             color = FocusTheme.palette.textSecondary,
         )
         Spacer(Modifier.height(22.dp))
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "onboard_essentials_card"),
+        ) {
             FocusListRow(
-                title = "Choose apps",
+                title = ob.chooseApps,
                 icon = AppIcons.Grid,
                 onClick = onOpenPicker,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (allowedCount == 0) "None" else "$allowedCount selected",
+                            text = if (allowedCount == 0) strings.common.none else "$allowedCount ${strings.picker.selectedSuffix}",
                             style = MaterialTheme.typography.labelMedium,
                             color = FocusTheme.palette.textSecondary,
                         )
@@ -205,6 +221,9 @@ fun EssentialAppsPage(
 
 @Composable
 fun HowProtectionWorksPage() {
+    val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -213,28 +232,31 @@ fun HowProtectionWorksPage() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "How it works",
+            text = ob.howTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
         )
         Spacer(Modifier.height(6.dp))
-        FocusCard(padding = 0.dp) {
+        FocusCard(
+            padding = 0.dp,
+            modifier = Modifier.tourTarget(tour, "onboard_how_card"),
+        ) {
             InfoLine(
                 icon = AppIcons.Shield,
-                title = "Private blocking",
-                body = "Checks only the foreground app package name locally.",
+                title = ob.howPrivateTitle,
+                body = ob.howPrivateBody,
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             InfoLine(
                 icon = AppIcons.Parachute,
-                title = "Parachute exits",
-                body = "3 emergency tokens, refilling 1 daily. Lockable in Strict Mode.",
+                title = ob.howParachuteTitle,
+                body = ob.howParachuteBody,
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             InfoLine(
                 icon = AppIcons.Lock,
-                title = "Honest limits",
-                body = "Standard apps cannot permanently block Safe Mode or Force Stop.",
+                title = ob.howLimitsTitle,
+                body = ob.howLimitsBody,
             )
         }
     }
@@ -246,6 +268,9 @@ fun ReadyPage(
     allowedCount: Int,
     health: ProtectionHealth,
 ) {
+    val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -262,24 +287,27 @@ fun ReadyPage(
         )
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "Ready to focus.",
+            text = ob.readyTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = FocusTheme.palette.textPrimary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        FocusCard(padding = FocusSpacing.lg) {
-            SummaryItem("Status", health.headline)
+        FocusCard(
+            padding = FocusSpacing.lg,
+            modifier = Modifier.tourTarget(tour, "onboard_ready_summary"),
+        ) {
+            SummaryItem(ob.statusLabel, health.headline)
             Spacer(Modifier.height(10.dp))
             FocusDivider()
             Spacer(Modifier.height(10.dp))
-            SummaryItem("Essential apps", "$allowedCount selected")
+            SummaryItem(ob.essentialsTitle, "$allowedCount ${strings.picker.selectedSuffix}")
             Spacer(Modifier.height(10.dp))
             FocusDivider()
             Spacer(Modifier.height(10.dp))
             SummaryItem(
-                "Start session",
-                "${selectedGoal.label} • ${TimeUtils.formatDurationMinutes(selectedGoal.suggestedMinutes)}",
+                ob.startSessionLabel,
+                "${selectedGoal.localizedLabel(ob)} • ${TimeUtils.formatDurationMinutes(selectedGoal.suggestedMinutes, strings.time)}",
             )
         }
     }
@@ -342,4 +370,13 @@ private fun SummaryItem(label: String, value: String) {
             color = FocusTheme.palette.textPrimary,
         )
     }
+}
+
+private fun FocusGoal.localizedLabel(ob: OnboardingStrings): String = when (this) {
+    FocusGoal.STUDY -> ob.goalStudy
+    FocusGoal.WORK -> ob.goalWork
+    FocusGoal.READING -> ob.goalReading
+    FocusGoal.SLEEP -> ob.goalSleep
+    FocusGoal.PERSONAL -> ob.goalPersonal
+    FocusGoal.CUSTOM -> ob.goalCustom
 }

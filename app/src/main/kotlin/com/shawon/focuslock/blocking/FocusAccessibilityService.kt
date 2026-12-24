@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.admin.DeviceAdminHelper
+import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.session.SessionServiceBridge
 import com.shawon.focuslock.session.UninstallLockManager
@@ -207,9 +208,10 @@ class FocusAccessibilityService : AccessibilityService() {
                     SettingsTamperDetector.isFocusLockTamperScreen(rootInActiveWindow, windows)
 
                 if (isFocusLockTamper) {
+                    val ss = AppStringsProvider.get(this, prefs.language).session
                     shieldOverlay?.show(
-                        title = "Session Active",
-                        subtitle = "Settings guard is active.",
+                        title = ss.guardSessionActive,
+                        subtitle = ss.guardSettingsSub,
                         durationMs = 900L,
                     )
                     ejectHomeThrottled(now)
@@ -235,9 +237,10 @@ class FocusAccessibilityService : AccessibilityService() {
      *   eliminating unlock re-lock loops.
      */
     private fun triggerLoopFreeUninstallLock(now: Long, fromSettings: Boolean) {
+        val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
         shieldOverlay?.show(
-            title = "Uninstall Lock Active",
-            subtitle = "Securing screen...",
+            title = ss.guardUninstallActive,
+            subtitle = ss.guardSecuringSub,
             durationMs = OVERLAY_HOLD_MS,
         )
 
@@ -274,9 +277,10 @@ class FocusAccessibilityService : AccessibilityService() {
             }
 
             if (tamperStillVisible && attempt < MAX_SETTLE_ATTEMPTS) {
+                val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
                 shieldOverlay?.show(
-                    title = "Uninstall Lock Active",
-                    subtitle = "Closing protected screen...",
+                    title = ss.guardUninstallActive,
+                    subtitle = ss.guardClosingSub,
                     durationMs = OVERLAY_HOLD_MS,
                 )
                 if (fromSettings) {

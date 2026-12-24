@@ -52,6 +52,8 @@ fun InsightsScreen(
     recentSessions: List<SessionRecord>,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ins = strings.insights
     var rangeIndex by rememberSaveable { mutableIntStateOf(0) }
     val chartHistory = if (rangeIndex == 0) {
         stats.dailyHistory.takeLast(7)
@@ -82,7 +84,7 @@ fun InsightsScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Insights",
+                    text = ins.insightsTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = FocusTheme.palette.textPrimary,
                 )
@@ -91,7 +93,7 @@ fun InsightsScreen(
         }
 
         FocusSegmentedControl(
-            options = listOf("7 Days", "14 Days"),
+            options = listOf(ins.range7Days, ins.range14Days),
             selectedIndex = rangeIndex,
             onSelected = { rangeIndex = it },
             modifier = Modifier.tourTarget(tour, "insights_range"),
@@ -108,19 +110,19 @@ fun InsightsScreen(
             ) {
                 Column {
                     Text(
-                        text = if (rangeIndex == 0) "Last 7 days" else "Last 14 days",
+                        text = if (rangeIndex == 0) ins.last7Days else ins.last14Days,
                         style = MaterialTheme.typography.labelSmall,
                         color = FocusTheme.palette.textMuted,
                     )
                     Text(
-                        text = TimeUtils.formatDurationMillisShort(rangeTotalMs),
+                        text = TimeUtils.formatDurationMillisShort(rangeTotalMs, strings.time),
                         style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                         color = FocusTheme.palette.textPrimary,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LegendDot(color = FocusTheme.palette.success, label = "Goal met")
-                    LegendDot(color = FocusTheme.palette.accent.copy(alpha = 0.50f), label = "Focused")
+                    LegendDot(color = FocusTheme.palette.success, label = ins.goalMet)
+                    LegendDot(color = FocusTheme.palette.accent.copy(alpha = 0.50f), label = ins.focusedLegend)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -138,13 +140,13 @@ fun InsightsScreen(
                 horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
             ) {
                 InsightsMetricTile(
-                    label = "This week",
-                    value = TimeUtils.formatDurationMillisShort(stats.weeklyFocusedMs),
+                    label = ins.thisWeek,
+                    value = TimeUtils.formatDurationMillisShort(stats.weeklyFocusedMs, strings.time),
                     modifier = Modifier.weight(1f),
                 )
                 InsightsMetricTile(
-                    label = "All time",
-                    value = TimeUtils.formatDurationMillisShort(stats.totalFocusedMs),
+                    label = ins.allTime,
+                    value = TimeUtils.formatDurationMillisShort(stats.totalFocusedMs, strings.time),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -153,19 +155,19 @@ fun InsightsScreen(
                 horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
             ) {
                 InsightsMetricTile(
-                    label = "Completed",
+                    label = ins.completed,
                     value = "${stats.completedSessions}",
                     modifier = Modifier.weight(1f),
                 )
                 InsightsMetricTile(
-                    label = "Avg session",
-                    value = TimeUtils.formatDurationMillisShort(stats.averageSessionMs),
+                    label = ins.avgSession,
+                    value = TimeUtils.formatDurationMillisShort(stats.averageSessionMs, strings.time),
                     modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        SectionHeader(title = "RECENT SESSIONS")
+        SectionHeader(title = ins.recentSessionsCaps)
 
         Box(modifier = Modifier.fillMaxWidth().tourTarget(tour, "insights_recent")) {
             if (terminalSessions.isEmpty()) {
@@ -191,12 +193,12 @@ fun InsightsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "No sessions yet",
+                                text = ins.noSessionsYet,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = FocusTheme.palette.textPrimary,
                             )
                             Text(
-                                text = "Completed sessions appear here.",
+                                text = ins.noSessionsSub,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = FocusTheme.palette.textMuted,
                             )

@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.Intent
 import com.shawon.focuslock.MainActivity
 import com.shawon.focuslock.R
+import com.shawon.focuslock.FocusLockApp
+import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.scheduler.alarms.SessionWatchdogReceiver
 
 /**
@@ -82,11 +85,13 @@ object SessionWatchdog {
     }
 
     fun postCompletedNotification(context: Context) {
+        val lang = (context.applicationContext as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: AppLanguage.SYSTEM
+        val ss = AppStringsProvider.get(context, lang).session
         postNotification(
             context,
             NOTIFICATION_ID_COMPLETE,
-            "Session complete",
-            "Well done. Tap to view your summary.",
+            ss.notifCompleteTitle,
+            ss.notifCompleteBody,
         )
     }
 

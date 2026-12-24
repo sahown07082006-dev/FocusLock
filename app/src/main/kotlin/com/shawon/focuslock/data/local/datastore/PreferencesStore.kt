@@ -7,6 +7,7 @@ import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.RoutineConflictPolicy
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.ThemeMode
 import com.shawon.focuslock.domain.model.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +100,7 @@ class PreferencesStore(context: Context) {
         val p = current()
         return JSONObject().apply {
             put("themeMode", p.themeMode.name)
+            put("language", p.language.name)
             put("hapticsEnabled", p.hapticsEnabled)
             put("animationsEnabled", p.animationsEnabled)
             put("defaultDurationMinutes", p.defaultDurationMinutes)
@@ -129,6 +131,7 @@ class PreferencesStore(context: Context) {
         update { prev ->
             prev.copy(
                 themeMode = safeTheme(obj.optString("themeMode", prev.themeMode.name)),
+                language = AppLanguage.safeValueOf(obj.optString("language", prev.language.name)),
                 hapticsEnabled = obj.optBoolean("hapticsEnabled", prev.hapticsEnabled),
                 animationsEnabled = obj.optBoolean("animationsEnabled", prev.animationsEnabled),
                 defaultDurationMinutes = obj.optInt("defaultDurationMinutes", prev.defaultDurationMinutes).coerceIn(1, 240),
@@ -159,6 +162,7 @@ class PreferencesStore(context: Context) {
     private fun readAll(): UserPreferences {
         return UserPreferences(
             themeMode = safeTheme(prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)),
+            language = AppLanguage.safeValueOf(prefs.getString(KEY_LANGUAGE, AppLanguage.SYSTEM.name)),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS, true),
             animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS, true),
             defaultDurationMinutes = prefs.getInt(KEY_DEFAULT_DURATION, 25).coerceIn(1, 720),
@@ -193,6 +197,7 @@ class PreferencesStore(context: Context) {
     private fun writeAll(p: UserPreferences, commitSync: Boolean) {
         val editor = prefs.edit()
             .putString(KEY_THEME_MODE, p.themeMode.name)
+            .putString(KEY_LANGUAGE, p.language.name)
             .putBoolean(KEY_HAPTICS, p.hapticsEnabled)
             .putBoolean(KEY_ANIMATIONS, p.animationsEnabled)
             .putInt(KEY_DEFAULT_DURATION, p.defaultDurationMinutes)
@@ -230,6 +235,7 @@ class PreferencesStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "focuslock_prefs"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_LANGUAGE = "app_language"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_ANIMATIONS = "animations_enabled"
         private const val KEY_DEFAULT_DURATION = "default_duration_min"

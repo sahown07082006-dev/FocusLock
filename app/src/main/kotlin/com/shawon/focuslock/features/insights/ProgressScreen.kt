@@ -50,6 +50,9 @@ fun ProgressScreen(
     showTitle: Boolean = true,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ins = strings.insights
+    val t = strings.time
     val safeGoalMinutes = dailyGoalMinutes.coerceAtLeast(1)
     val todayMinutes = (stats.todayFocusedMs / 60_000L).toInt()
     val goalProgress = (stats.todayFocusedMs.toFloat() / (safeGoalMinutes * 60_000f)).coerceIn(0f, 1f)
@@ -84,7 +87,7 @@ fun ProgressScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Progress",
+                        text = ins.progressTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
@@ -132,7 +135,7 @@ fun ProgressScreen(
                                 color = FocusTheme.palette.textPrimary,
                             )
                             Text(
-                                text = "Day streak",
+                                text = ins.dayStreak,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FocusTheme.palette.textMuted,
                             )
@@ -159,13 +162,13 @@ fun ProgressScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Daily goal",
+                                text = ins.dailyGoal,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FocusTheme.palette.textMuted,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "${todayMinutes}m / ${safeGoalMinutes}m",
+                                text = "$todayMinutes${t.unitMin} / $safeGoalMinutes${t.unitMin}",
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFeatureSettings = "tnum",
                                 ),
@@ -203,8 +206,8 @@ fun ProgressScreen(
                 }
 
                 InsightsMetricTile(
-                    label = "Best day",
-                    value = TimeUtils.formatDurationMillisShort(stats.bestDayMs),
+                    label = ins.bestDay,
+                    value = TimeUtils.formatDurationMillisShort(stats.bestDayMs, t),
                     subtitle = stats.bestDayKey,
                     modifier = Modifier.weight(1f),
                 )
@@ -218,12 +221,12 @@ fun ProgressScreen(
             horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
         ) {
             InsightsMetricTile(
-                label = "Longest streak",
-                value = "${stats.longestStreakDays}d",
+                label = ins.longestStreak,
+                value = "${stats.longestStreakDays}${t.unitDay}",
                 modifier = Modifier.weight(1f),
             )
             InsightsMetricTile(
-                label = "Parachutes",
+                label = ins.parachutes,
                 value = "$parachuteTokens / $maxParachuteTokens",
                 modifier = Modifier.weight(1f),
             )
@@ -240,12 +243,12 @@ fun ProgressScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Focus Tower",
+                        text = ins.focusTower,
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
                     Text(
-                        text = "${stats.towerFloors} floor${if (stats.towerFloors == 1) "" else "s"} • ${stats.qualifyingMinutesPerDay}m/day",
+                        text = "${stats.towerFloors} ${if (stats.towerFloors == 1) ins.floorOne else ins.floorMany} • ${stats.qualifyingMinutesPerDay}${t.unitMin}/${ins.perDaySlash}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = FocusTheme.palette.textSecondary,
                     )

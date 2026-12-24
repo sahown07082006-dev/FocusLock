@@ -69,6 +69,7 @@ import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.i18n.PickerStrings
 import com.shawon.focuslock.data.cache.AppCategory
 import com.shawon.focuslock.data.cache.InstalledAppInfo
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
@@ -84,6 +85,9 @@ fun AppPickerScreen(
     onBack: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val pk = strings.picker
+    val c = strings.common
     BackHandler(onBack = onBack)
 
     val allApps by installedAppsRepository.apps.collectAsState()
@@ -133,14 +137,14 @@ fun AppPickerScreen(
                         ) {
                             if (!allowAddingNew) {
                                 StatusPill(
-                                    label = "Locked",
+                                    label = c.locked,
                                     tint = FocusTheme.palette.accent,
                                     background = FocusTheme.palette.accentSoft,
                                     icon = AppIcons.Lock,
                                 )
                             } else {
                                 Text(
-                                    text = "${selected.size} selected",
+                                    text = "${selected.size} ${pk.selectedSuffix}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = FocusTheme.palette.accent,
                                 )
@@ -174,7 +178,7 @@ fun AppPickerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${selected.size} app${if (selected.size == 1) "" else "s"} selected",
+                        text = "${selected.size} ${if (selected.size == 1) pk.appSelectedOne else pk.appSelectedMany}",
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                         maxLines = 1,
@@ -194,7 +198,7 @@ fun AppPickerScreen(
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "Done",
+                            text = c.done,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
@@ -210,7 +214,7 @@ fun AppPickerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = FocusSpacing.screenHorizontal)
                     .tourTarget(tour, "picker_search"),
-                placeholder = { Text("Search apps...") },
+                placeholder = { Text(pk.searchPlaceholder) },
                 singleLine = true,
                 shape = RoundedCornerShape(FocusRadius.md),
                 leadingIcon = {
@@ -226,7 +230,7 @@ fun AppPickerScreen(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = AppIcons.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = pk.clearSearchCd,
                                 tint = FocusTheme.palette.textMuted,
                                 modifier = Modifier.size(17.dp),
                             )
@@ -248,6 +252,7 @@ fun AppPickerScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "picker_categories")) {
             if (availableCategories.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = FocusSpacing.screenHorizontal),
@@ -255,14 +260,14 @@ fun AppPickerScreen(
                 ) {
                     item(key = "all") {
                         FocusChip(
-                            label = "All",
+                            label = pk.allCategory,
                             selected = selectedCategory == null,
                             onClick = { selectedCategory = null },
                         )
                     }
                     items(availableCategories, key = { it.name }) { category ->
                         FocusChip(
-                            label = category.label,
+                            label = category.localizedLabel(pk),
                             selected = selectedCategory == category,
                             onClick = {
                                 selectedCategory = if (selectedCategory == category) null else category
@@ -281,7 +286,7 @@ fun AppPickerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (allowAddingNew) "${filteredApps.size} apps" else "Adding new apps locked",
+                    text = if (allowAddingNew) "${filteredApps.size} ${pk.appsCountSuffix}" else pk.addingLocked,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (allowAddingNew) FocusTheme.palette.textMuted else FocusTheme.palette.accent,
                 )
@@ -291,20 +296,23 @@ fun AppPickerScreen(
                             onClick = { selected = selected + filteredApps.map { it.packageName } },
                             enabled = filteredApps.isNotEmpty(),
                         ) {
-                            Text("Select all", color = FocusTheme.palette.accent)
+                            Text(pk.selectAll, color = FocusTheme.palette.accent)
                         }
                     }
                     TextButton(
                         onClick = { selected = emptySet() },
                         enabled = selected.isNotEmpty(),
                     ) {
-                        Text("Clear", color = FocusTheme.palette.textSecondary)
+                        Text(pk.clear, color = FocusTheme.palette.textSecondary)
                     }
                 }
             }
 
+            }
+
             FocusDivider()
 
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().tourTarget(tour, "picker_list")) {
             when {
                 isLoading && allApps.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -315,7 +323,7 @@ fun AppPickerScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "Loading apps...",
+                                text = pk.loadingApps,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = FocusTheme.palette.textSecondary,
                             )
@@ -325,9 +333,9 @@ fun AppPickerScreen(
                 filteredApps.isEmpty() -> {
                     EmptyStateView(
                         icon = AppIcons.Search,
-                        title = "No matching apps",
-                        subtitle = "Try another keyword or clear filters.",
-                        actionText = if (searchQuery.isNotEmpty() || selectedCategory != null) "Reset filters" else null,
+                        title = pk.noMatchingTitle,
+                        subtitle = pk.noMatchingSub,
+                        actionText = if (searchQuery.isNotEmpty() || selectedCategory != null) pk.resetFilters else null,
                         onAction = {
                             searchQuery = ""
                             selectedCategory = null
@@ -336,9 +344,7 @@ fun AppPickerScreen(
                 }
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .tourTarget(tour, "picker_list"),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(filteredApps, key = { it.packageName }, contentType = { "app_row" }) { app ->
@@ -359,6 +365,7 @@ fun AppPickerScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -455,7 +462,7 @@ private fun AppRowItem(
             if (isSelected) {
                 Icon(
                     imageVector = AppIcons.Check,
-                    contentDescription = "Selected",
+                    contentDescription = FocusTheme.strings.picker.selectedCd,
                     tint = FocusTheme.palette.onAccent,
                     modifier = Modifier
                         .size(14.dp)
@@ -467,4 +474,13 @@ private fun AppRowItem(
             }
         }
     }
+}
+
+private fun AppCategory.localizedLabel(pk: PickerStrings): String = when (this) {
+    AppCategory.SOCIAL -> pk.catSocial
+    AppCategory.VIDEO -> pk.catVideo
+    AppCategory.GAMES -> pk.catGames
+    AppCategory.AUDIO -> pk.catAudio
+    AppCategory.PRODUCTIVITY -> pk.catProductivity
+    AppCategory.OTHER -> pk.catOther
 }

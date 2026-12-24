@@ -40,6 +40,7 @@ fun AnalogTickRuler(
     selectedMinutes: Int,
     onTickTap: (Int) -> Unit,
 ) {
+    val timeStrings = FocusTheme.strings.time
     val surface = FocusTheme.palette.surface
     val stroke = FocusTheme.palette.surfaceStroke.copy(alpha = 0.75f)
     val accent = FocusTheme.palette.accent
@@ -97,7 +98,7 @@ fun AnalogTickRuler(
                     }
                     if (isMajor) {
                         Text(
-                            text = TimeUtils.formatDurationMinutes(minutes),
+                            text = TimeUtils.formatDurationMinutes(minutes, timeStrings),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isSelected) accent else FocusTheme.palette.textMuted,
                             maxLines = 1,

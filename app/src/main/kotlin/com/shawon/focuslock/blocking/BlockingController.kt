@@ -6,6 +6,8 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.shawon.focuslock.core.i18n.AppStrings
+import com.shawon.focuslock.core.i18n.StringsEn
 import com.shawon.focuslock.features.session.BlockScreenActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,7 @@ class BlockingController(
     private val currentRemainingMillis: () -> Long,
     private val isProtectionAvailable: () -> Boolean,
     private val isSettingsBlockedInStrictMode: () -> Boolean = { false },
+    private val stringsProvider: () -> AppStrings = { StringsEn },
 ) {
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -49,6 +52,7 @@ class BlockingController(
         isCallActiveProvider = ::isPhoneInCallOrRinging,
         onReturnToApp = { launchBlockScreen(blockedPackage = null, remainingMillis = currentRemainingMillis()) },
         onOpenDialer = ::openDialerSafe,
+        stringsProvider = stringsProvider,
     )
 
     private val _state = MutableStateFlow(BlockingState())

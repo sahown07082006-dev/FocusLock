@@ -1,6 +1,9 @@
 package com.shawon.focuslock.core.time
 
+import com.shawon.focuslock.core.i18n.TimeStrings
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -128,4 +131,53 @@ object TimeUtils {
     fun dayFullShortLabel(isoDay: Int): String = when (isoDay) {
         1 -> "Mon"; 2 -> "Tue"; 3 -> "Wed"; 4 -> "Thu"; 5 -> "Fri"; 6 -> "Sat"; 7 -> "Sun"; else -> "?"
     }
+
+    fun String.toAsciiDigits(): String {
+        val sb = StringBuilder(length)
+        for (ch in this) {
+            if (ch in '0'..'9') {
+                sb.append(ch)
+            } else if (Character.isDigit(ch)) {
+                val d = Character.digit(ch, 10)
+                if (d in 0..9) sb.append(('0'.code + d).toChar()) else sb.append(ch)
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun formatDateWithAsciiDigits(wallMillis: Long, pattern: String, isBangla: Boolean): String {
+        val locale = if (isBangla) Locale("bn", "BD") else Locale.ENGLISH
+        return SimpleDateFormat(pattern, locale).format(Date(wallMillis)).toAsciiDigits()
+    }
+
+    fun formatDurationMinutes(minutes: Int, t: TimeStrings): String {
+        val safe = minutes.coerceAtLeast(0)
+        val d = safe / 1440
+        val h = (safe % 1440) / 60
+        val m = safe % 60
+        return when {
+            d > 0 && h > 0 -> "$d${t.unitDay} $h${t.unitHour}"
+            d > 0 -> "$d${t.unitDay}"
+            h > 0 && m > 0 -> "$h${t.unitHour} $m${t.unitMin}"
+            h > 0 -> "$h${t.unitHour}"
+            else -> "$m${t.unitMin}"
+        }
+    }
+
+    fun formatDurationMillisShort(millis: Long, t: TimeStrings): String {
+        val totalMinutes = (millis.coerceAtLeast(0L) / 60_000L).toInt()
+        return if (totalMinutes == 0 && millis > 0L) {
+            "${(millis / 1000L).coerceAtLeast(1L)}${t.unitSec}"
+        } else {
+            formatDurationMinutes(totalMinutes, t)
+        }
+    }
+
+    fun dayShortLabel(isoDay: Int, t: TimeStrings): String =
+        t.daysShort.getOrElse(isoDay - 1) { "?" }
+
+    fun dayFullShortLabel(isoDay: Int, t: TimeStrings): String =
+        t.daysMed.getOrElse(isoDay - 1) { "?" }
 }

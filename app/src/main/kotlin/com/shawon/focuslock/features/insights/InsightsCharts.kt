@@ -100,6 +100,8 @@ fun InsightsHistoryBarChart(
     val maxMs = (history.maxOfOrNull { it.totalFocusedMs } ?: 0L).coerceAtLeast(30 * 60_000L)
     val hasAnyData = history.any { it.totalFocusedMs > 0L }
     val animate = FocusTheme.animationsEnabled
+    val strings = FocusTheme.strings
+    val ins = strings.insights
 
     var selectedIndex by remember(history.size) { mutableStateOf<Int?>(null) }
 
@@ -127,10 +129,10 @@ fun InsightsHistoryBarChart(
         ) {
             selectedItem?.let { day ->
                 val summaryText = if (day.totalFocusedMs > 0L) {
-                    val status = if (day.goalMet) "Goal met" else "${day.completedSessions} done"
-                    "${day.dayKey} • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs)} • $status"
+                    val status = if (day.goalMet) ins.goalMet else "${day.completedSessions} ${ins.doneCountSuffix}"
+                    "${day.dayKey} • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs, strings.time)} • $status"
                 } else {
-                    "${day.dayKey} • 0m"
+                    "${day.dayKey} • 0${strings.time.unitMin}"
                 }
                 Box(
                     modifier = Modifier
@@ -228,7 +230,7 @@ fun InsightsHistoryBarChart(
 
             if (!hasAnyData && selectedItem == null) {
                 Text(
-                    text = "Complete a session to see trends",
+                    text = ins.chartEmptyHint,
                     style = MaterialTheme.typography.labelMedium,
                     color = FocusTheme.palette.textMuted,
                     modifier = Modifier.padding(bottom = 14.dp),
@@ -247,7 +249,7 @@ fun InsightsHistoryBarChart(
                     val label = if (showLabel) {
                         val cal = TimeUtils.calendarFromDayKey(item.dayKey)
                         if (history.size <= 7 && cal != null) {
-                            TimeUtils.dayShortLabel(TimeUtils.currentDayOfWeekIso(cal.timeInMillis))
+                            TimeUtils.dayShortLabel(TimeUtils.currentDayOfWeekIso(cal.timeInMillis), strings.time)
                         } else {
                             item.dayKey.takeLast(2)
                         }
@@ -281,6 +283,8 @@ fun InsightsTowerVisual(
     recentQualifyingDays: List<DailyFocusSummary> = emptyList(),
     qualifyingMinutesPerDay: Int = 15,
 ) {
+    val strings = FocusTheme.strings
+    val ins = strings.insights
     val visibleFloors = floors.coerceIn(0, 10)
     var selectedLevel by remember(floors) { mutableStateOf<Int?>(null) }
     val recentDesc = remember(recentQualifyingDays) { recentQualifyingDays.sortedByDescending { it.dayKey } }
@@ -300,7 +304,7 @@ fun InsightsTowerVisual(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Foundation ready",
+                    text = ins.foundationReady,
                     style = MaterialTheme.typography.labelSmall,
                     color = FocusTheme.palette.textMuted,
                 )
@@ -342,7 +346,7 @@ fun InsightsTowerVisual(
                 ) {
                     if (isTop && floors > 10 && !isSelected) {
                         Text(
-                            text = "Floor $floors",
+                            text = "${ins.floorPrefix} $floors",
                             style = MaterialTheme.typography.labelSmall,
                             color = FocusTheme.palette.onAccent,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -355,9 +359,9 @@ fun InsightsTowerVisual(
                 val recentIndex = floors - floorNum
                 val matchedDay = recentDesc.getOrNull(recentIndex)
                 val detailLabel = if (matchedDay != null) {
-                    "Floor $floorNum • ${matchedDay.dayKey} • ${TimeUtils.formatDurationMillisShort(matchedDay.totalFocusedMs)}"
+                    "${ins.floorPrefix} $floorNum • ${matchedDay.dayKey} • ${TimeUtils.formatDurationMillisShort(matchedDay.totalFocusedMs, strings.time)}"
                 } else {
-                    "Floor $floorNum • Goal day (${qualifyingMinutesPerDay}m+)"
+                    "${ins.floorPrefix} $floorNum • ${ins.goalDayLabel} (${qualifyingMinutesPerDay}${strings.time.unitMin}+)"
                 }
                 Spacer(Modifier.height(6.dp))
                 StatusPill(
@@ -372,6 +376,8 @@ fun InsightsTowerVisual(
 
 @Composable
 fun InsightsSessionHistoryRow(record: SessionRecord) {
+    val strings = FocusTheme.strings
+    val ins = strings.insights
     val completed = record.status == SessionStatus.COMPLETED
     Row(
         modifier = Modifier
@@ -382,21 +388,21 @@ fun InsightsSessionHistoryRow(record: SessionRecord) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = TimeUtils.formatDurationMillisShort(record.actualElapsedMs),
+                text = TimeUtils.formatDurationMillisShort(record.actualElapsedMs, strings.time),
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 color = FocusTheme.palette.textPrimary,
             )
             Text(
-                text = "${record.dayKey} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs)}",
+                text = "${record.dayKey} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = FocusTheme.palette.textMuted,
             )
         }
         StatusPill(
             label = when (record.status) {
-                SessionStatus.COMPLETED -> "Done"
-                SessionStatus.CANCELLED -> if (record.usedParachute) "Parachute" else "Ended"
-                else -> "Interrupted"
+                SessionStatus.COMPLETED -> ins.statusDone
+                SessionStatus.CANCELLED -> if (record.usedParachute) ins.statusParachute else ins.statusEnded
+                else -> ins.statusInterrupted
             },
             tint = if (completed) FocusTheme.palette.success else FocusTheme.palette.warning,
             background = if (completed) FocusTheme.palette.successSoft else FocusTheme.palette.warningSoft,

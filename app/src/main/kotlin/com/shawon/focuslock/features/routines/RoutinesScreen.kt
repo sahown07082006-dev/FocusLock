@@ -52,9 +52,7 @@ import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.Routine
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
 
 @Composable
 fun RoutinesScreen(
@@ -68,6 +66,9 @@ fun RoutinesScreen(
     onOpenExactAlarmSettings: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val rt = strings.routines
+    val c = strings.common
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var nowWallMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val hasAnyLocked = routines.any { it.isLocked(nowWallMs) }
@@ -102,7 +103,7 @@ fun RoutinesScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Routines",
+                    text = rt.title,
                     style = MaterialTheme.typography.headlineMedium,
                     color = FocusTheme.palette.textPrimary,
                 )
@@ -114,7 +115,7 @@ fun RoutinesScreen(
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ROUTINES) })
                 FocusIconButton(
                     icon = AppIcons.Plus,
-                    contentDescription = "New routine",
+                    contentDescription = rt.newRoutineCd,
                     onClick = onCreateRoutine,
                     size = 38.dp,
                     iconSize = 18.dp,
@@ -132,6 +133,7 @@ fun RoutinesScreen(
                 containerColor = FocusTheme.palette.warningSoft,
                 strokeColor = FocusTheme.palette.warning.copy(alpha = 0.4f),
                 onClick = onOpenExactAlarmSettings,
+                modifier = Modifier.tourTarget(tour, "routines_exact_alarm_banner"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -146,22 +148,22 @@ fun RoutinesScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Exact alarms off",
+                            text = rt.exactAlarmsOff,
                             style = MaterialTheme.typography.titleMedium,
                             color = FocusTheme.palette.textPrimary,
                         )
                         Text(
-                            text = "Routines may start late in Doze.",
+                            text = rt.exactAlarmsSub,
                             style = MaterialTheme.typography.labelSmall,
                             color = FocusTheme.palette.textSecondary,
                         )
                     }
                     SettingInfoIconButton(
                         onClick = { tour?.showExplanation("perm_exact_alarms") },
-                        contentDescriptionText = "About exact alarms",
+                        contentDescriptionText = rt.aboutExactAlarmsCd,
                     )
                     Text(
-                        text = "Allow",
+                        text = c.allow,
                         style = MaterialTheme.typography.labelLarge,
                         color = FocusTheme.palette.warning,
                     )
@@ -178,9 +180,9 @@ fun RoutinesScreen(
             if (routines.isEmpty()) {
                 EmptyStateView(
                     icon = AppIcons.Routine,
-                    title = "No routines yet",
-                    subtitle = "Schedule automatic focus sessions.",
-                    actionText = "Add routine",
+                    title = rt.emptyTitle,
+                    subtitle = rt.emptySub,
+                    actionText = rt.addRoutine,
                     onAction = onCreateRoutine,
                 )
             } else {
@@ -217,14 +219,14 @@ fun RoutinesScreen(
             containerColor = FocusTheme.palette.surface,
             title = {
                 Text(
-                    text = "Delete routine?",
+                    text = rt.deleteTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = FocusTheme.palette.textPrimary,
                 )
             },
             text = {
                 Text(
-                    text = "Its scheduled alarm will be removed.",
+                    text = rt.deleteBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
                 )
@@ -234,12 +236,12 @@ fun RoutinesScreen(
                     onDeleteRoutine(deleteTarget)
                     pendingDeleteId = null
                 }) {
-                    Text("Delete", color = FocusTheme.palette.danger)
+                    Text(c.delete, color = FocusTheme.palette.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteId = null }) {
-                    Text("Cancel", color = FocusTheme.palette.textSecondary)
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
                 }
             },
         )
@@ -255,6 +257,8 @@ private fun RoutineCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val rt = strings.routines
     val isLocked = routine.isLocked(nowWallMs)
     val lockRemainingMs = routine.lockRemainingMillis(nowWallMs)
     val isDaytime = routine.startHour in 5..17
@@ -269,7 +273,7 @@ private fun RoutineCard(
         else -> FocusTheme.palette.accentSoft
     }
     val nextLabel = nextTriggerMs?.let {
-        SimpleDateFormat("EEE, h:mm a", Locale.getDefault()).format(Date(it))
+        TimeUtils.formatDateWithAsciiDigits(it, "EEE, h:mm a", strings.isBangla)
     }
 
     FocusCard(
@@ -307,7 +311,7 @@ private fun RoutineCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${TimeUtils.formatTimeOfDay(routine.startHour, routine.startMinute)} • ${TimeUtils.formatDurationMinutes(routine.durationMinutes)}",
+                    text = "${TimeUtils.formatTimeOfDay(routine.startHour, routine.startMinute)} • ${TimeUtils.formatDurationMinutes(routine.durationMinutes, strings.time)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
                 )
@@ -343,7 +347,7 @@ private fun RoutineCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = TimeUtils.dayFullShortLabel(isoDay),
+                        text = TimeUtils.dayFullShortLabel(isoDay, strings.time),
                         style = MaterialTheme.typography.labelSmall,
                         color = when {
                             active && routine.enabled -> FocusTheme.palette.accent
@@ -372,7 +376,7 @@ private fun RoutineCard(
             ) {
                 if (isLocked) {
                     StatusPill(
-                        label = "Locked • ${TimeUtils.formatDurationMillisShort(lockRemainingMs)}",
+                        label = "${strings.common.locked} • ${TimeUtils.formatDurationMillisShort(lockRemainingMs, strings.time)}",
                         tint = FocusTheme.palette.accent,
                         background = FocusTheme.palette.accentSoft,
                         icon = AppIcons.Lock,
@@ -386,7 +390,7 @@ private fun RoutineCard(
                     )
                 } else {
                     Text(
-                        text = if (routine.allowedPackages.isEmpty()) "Default apps" else "${routine.allowedPackages.size} apps",
+                        text = if (routine.allowedPackages.isEmpty()) rt.defaultApps else "${routine.allowedPackages.size} ${rt.appsCountSuffix}",
                         style = MaterialTheme.typography.labelSmall,
                         color = FocusTheme.palette.textMuted,
                     )
@@ -400,7 +404,7 @@ private fun RoutineCard(
                 ) {
                     Icon(
                         imageVector = if (isLocked) AppIcons.Lock else AppIcons.Edit,
-                        contentDescription = if (isLocked) "View locked routine" else "Edit routine",
+                        contentDescription = if (isLocked) rt.viewLockedCd else rt.editRoutineCd,
                         tint = if (isLocked) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
                         modifier = Modifier.size(17.dp),
                     )
@@ -412,7 +416,7 @@ private fun RoutineCard(
                     ) {
                         Icon(
                             imageVector = AppIcons.Trash,
-                            contentDescription = "Delete routine",
+                            contentDescription = rt.deleteRoutineCd,
                             tint = FocusTheme.palette.danger,
                             modifier = Modifier.size(17.dp),
                         )

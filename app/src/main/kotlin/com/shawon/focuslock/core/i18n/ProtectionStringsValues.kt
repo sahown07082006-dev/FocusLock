@@ -1,0 +1,43 @@
+package com.shawon.focuslock.core.i18n
+
+val ProtectionStringsEn = ProtectionStrings(
+    checkingHeadline = "Checking protection...",
+    checkingDetail = "Verifying permissions and service state.",
+    recoveryHeadline = "Recovery required",
+    recoveryDetail = "A previous session was interrupted. Resume or finish it to clear state.",
+    disabledHeadline = "Protection disabled",
+    disabledDisconnectedDetail = "Accessibility is toggled on but disconnected. Re-toggle it in Settings.",
+    disabledMissingDetail = "Enable Accessibility service so FocusLock can detect distracting apps.",
+    limitedHeadline = "Limited protection",
+    limitedUsageDetail = "Using Usage Access fallback. Enable Accessibility for instant blocking.",
+    serviceStoppedHeadline = "Service stopped",
+    serviceStoppedDetail = "Timer is tracked, but the background service is not running.",
+    limitedOverlayDetail = "Overlay permission is off. Blocking uses screen redirects only.",
+    limitedNotificationDetail = "Notifications are off, so countdown and watchdog alerts cannot display.",
+    activeStealthHeadline = "Protected (Accessibility-only)",
+    activeHeadline = "Protection active",
+    readyHeadline = "Ready to protect",
+    activeStealthDetail = "Accessibility live without Active-apps foreground service.",
+    fullDetail = "Accessibility live, overlay ready, and notifications enabled.",
+)
+
+val ProtectionStringsBn = ProtectionStrings(
+    checkingHeadline = "সুরক্ষা যাচাই হচ্ছে...",
+    checkingDetail = "অনুমতি এবং সার্ভিসের অবস্থা পরীক্ষা করা হচ্ছে।",
+    recoveryHeadline = "পুনরুদ্ধার প্রয়োজন",
+    recoveryDetail = "আগের একটি সেশন বাধাগ্রস্ত হয়েছে। অবস্থা পরিষ্কার করতে পুনরায় শুরু বা শেষ করুন।",
+    disabledHeadline = "সুরক্ষা বন্ধ আছে",
+    disabledDisconnectedDetail = "অ্যাক্সেসিবিলিটি চালু করা থাকলেও সংযোগ বিচ্ছিন্ন। সেটিংস থেকে আবার চালু করুন।",
+    disabledMissingDetail = "অমনোযোগী অ্যাপ শনাক্ত করতে অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন।",
+    limitedHeadline = "সীমিত সুরক্ষা",
+    limitedUsageDetail = "ইউজেস অ্যাক্সেস ব্যাকআপ চলছে। তাৎক্ষণিক ব্লকিংয়ের জন্য অ্যাক্সেসিবিলিটি চালু করুন।",
+    serviceStoppedHeadline = "সার্ভিস বন্ধ আছে",
+    serviceStoppedDetail = "টাইমার চলছে, তবে ব্যাকগ্রাউন্ড সার্ভিসটি চালু নেই।",
+    limitedOverlayDetail = "ওভারলে অনুমতি বন্ধ আছে। কেবল স্ক্রিন রিডাইরেক্ট ব্যবহার করে ব্লক করা হবে।",
+    limitedNotificationDetail = "নোটিফিকেশন বন্ধ থাকায় কাউন্টডাউন ও সতর্কবার্তা দেখানো যাবে না।",
+    activeStealthHeadline = "সুরক্ষিত (কেবল অ্যাক্সেসিবিলিটি)",
+    activeHeadline = "সুরক্ষা সক্রিয়",
+    readyHeadline = "সুরক্ষার জন্য প্রস্তুত",
+    activeStealthDetail = "অ্যাক্টিভ-অ্যাপস ফোরগ্রাউন্ড সার্ভিস ছাড়াই অ্যাক্সেসিবিলিটি সক্রিয়।",
+    fullDetail = "অ্যাক্সেসিবিলিটি সক্রিয়, ওভারলে প্রস্তুত এবং নোটিফিকেশন চালু আছে।",
+)

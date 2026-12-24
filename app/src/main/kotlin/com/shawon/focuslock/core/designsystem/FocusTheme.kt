@@ -17,6 +17,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -25,6 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.shawon.focuslock.core.i18n.AppStrings
+import com.shawon.focuslock.core.i18n.AppStringsProvider
+import com.shawon.focuslock.core.i18n.LocalAppStrings
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.ThemeMode
 
 @Immutable
@@ -201,14 +206,23 @@ object FocusTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalAnimationsEnabled.current
+
+    val strings: AppStrings
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAppStrings.current
 }
 
 @Composable
 fun FocusLockTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     animationsEnabled: Boolean = true,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable () -> Unit,
 ) {
+    val configuration = LocalConfiguration.current
+    val isBn = AppStringsProvider.isBangla(appLanguage, configuration)
+    val appStrings = remember(isBn) { AppStringsProvider.forBangla(isBn) }
     val context = LocalContext.current
     val view = LocalView.current
     val osMotionEnabled = remember(context) {
@@ -280,6 +294,7 @@ fun FocusLockTheme(
     CompositionLocalProvider(
         LocalFocusPalette provides palette,
         LocalAnimationsEnabled provides effectiveMotion,
+        LocalAppStrings provides appStrings,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

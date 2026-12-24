@@ -2,6 +2,8 @@ package com.shawon.focuslock.session
 
 import android.content.Context
 import com.shawon.focuslock.blocking.FocusAccessibilityService
+import com.shawon.focuslock.core.i18n.ProtectionStrings
+import com.shawon.focuslock.core.i18n.ProtectionStringsEn
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.ProtectionStatus
@@ -15,6 +17,7 @@ class ProtectionStatusManager(
     private val isSessionActive: () -> Boolean,
     private val isRecoveryRequired: () -> Boolean,
     private val isStealthModeEnabled: () -> Boolean = { false },
+    private val stringsProvider: () -> ProtectionStrings = { ProtectionStringsEn },
 ) {
     private val _health = MutableStateFlow(ProtectionHealth())
     val health: StateFlow<ProtectionHealth> = _health.asStateFlow()
@@ -31,6 +34,7 @@ class ProtectionStatusManager(
         val sessionActive = isSessionActive()
         val needsRecovery = isRecoveryRequired()
         val stealthMode = isStealthModeEnabled()
+        val ps = stringsProvider()
 
         val status: ProtectionStatus
         val headline: String
@@ -39,49 +43,49 @@ class ProtectionStatusManager(
         when {
             needsRecovery -> {
                 status = ProtectionStatus.SESSION_RECOVERY_REQUIRED
-                headline = "Recovery required"
-                detail = "A previous session was interrupted. Resume or finish it to clear state."
+                headline = ps.recoveryHeadline
+                detail = ps.recoveryDetail
             }
             !accessibilityLive && !usageGranted -> {
                 status = ProtectionStatus.ACCESSIBILITY_DISABLED
-                headline = "Protection disabled"
+                headline = ps.disabledHeadline
                 detail = if (accInSettings && !accConnected) {
-                    "Accessibility is toggled on but disconnected. Re-toggle it in Settings."
+                    ps.disabledDisconnectedDetail
                 } else {
-                    "Enable Accessibility service so FocusLock can detect distracting apps."
+                    ps.disabledMissingDetail
                 }
             }
             !accessibilityLive && usageGranted -> {
                 status = ProtectionStatus.LIMITED_PROTECTION
-                headline = "Limited protection"
-                detail = "Using Usage Access fallback. Enable Accessibility for instant blocking."
+                headline = ps.limitedHeadline
+                detail = ps.limitedUsageDetail
             }
             sessionActive && !serviceRunning && !stealthMode -> {
                 status = ProtectionStatus.SERVICE_NOT_RUNNING
-                headline = "Service stopped"
-                detail = "Timer is tracked, but the background service is not running."
+                headline = ps.serviceStoppedHeadline
+                detail = ps.serviceStoppedDetail
             }
             !overlayGranted -> {
                 status = ProtectionStatus.OVERLAY_PERMISSION_MISSING
-                headline = "Limited protection"
-                detail = "Overlay permission is off. Blocking uses screen redirects only."
+                headline = ps.limitedHeadline
+                detail = ps.limitedOverlayDetail
             }
             !notificationsGranted && !stealthMode -> {
                 status = ProtectionStatus.LIMITED_PROTECTION
-                headline = "Limited protection"
-                detail = "Notifications are off, so countdown and watchdog alerts cannot display."
+                headline = ps.limitedHeadline
+                detail = ps.limitedNotificationDetail
             }
             else -> {
                 status = ProtectionStatus.FULL_PROTECTION
                 headline = when {
-                    sessionActive && stealthMode -> "Protected (Accessibility-only)"
-                    sessionActive -> "Protection active"
-                    else -> "Ready to protect"
+                    sessionActive && stealthMode -> ps.activeStealthHeadline
+                    sessionActive -> ps.activeHeadline
+                    else -> ps.readyHeadline
                 }
                 detail = if (stealthMode) {
-                    "Accessibility live without Active-apps foreground service."
+                    ps.activeStealthDetail
                 } else {
-                    "Accessibility live, overlay ready, and notifications enabled."
+                    ps.fullDetail
                 }
             }
         }

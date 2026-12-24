@@ -47,6 +47,7 @@ import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.i18n.SettingsStrings
 import com.shawon.focuslock.core.permissions.OemGuidanceProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.domain.model.ProtectionHealth
@@ -55,14 +56,14 @@ import com.shawon.focuslock.session.CommitmentLockState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class SettingsPage(val title: String, val icon: ImageVector) {
-    PROTECTION("Protection", AppIcons.ShieldCheck),
-    STRICT_MODE("Strict Mode", AppIcons.Lock),
-    FOCUS("Focus", AppIcons.Timer),
-    ROUTINES("Routines", AppIcons.Routine),
-    APPEARANCE("Appearance", AppIcons.Palette),
-    PRIVACY_DATA("Privacy & Data", AppIcons.Database),
-    ABOUT("About", AppIcons.Info),
+private enum class SettingsPage(val title: String, val icon: ImageVector, val tourId: TourId) {
+    PROTECTION("Protection", AppIcons.ShieldCheck, TourId.SETTINGS_PROTECTION),
+    STRICT_MODE("Strict Mode", AppIcons.Lock, TourId.SETTINGS_STRICT_MODE),
+    FOCUS("Focus", AppIcons.Timer, TourId.SETTINGS_FOCUS),
+    ROUTINES("Routines", AppIcons.Routine, TourId.SETTINGS_ROUTINES),
+    APPEARANCE("Appearance", AppIcons.Palette, TourId.SETTINGS_APPEARANCE),
+    PRIVACY_DATA("Privacy & Data", AppIcons.Database, TourId.SETTINGS_PRIVACY_DATA),
+    ABOUT("About", AppIcons.Info, TourId.SETTINGS_ABOUT),
 }
 
 @Composable
@@ -82,7 +83,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val tour = LocalTourController.current
-    val oemGuidance = remember { OemGuidanceProvider.getGuidance() }
+    val strings = FocusTheme.strings
+    val st = strings.settings
+    val oemGuidance = remember(strings.isBangla) { OemGuidanceProvider.getGuidance(isBangla = strings.isBangla) }
     var activePageName by rememberSaveable { mutableStateOf<String?>(null) }
     val activePage = activePageName?.let { name -> SettingsPage.entries.firstOrNull { it.name == name } }
 
@@ -121,11 +124,11 @@ fun SettingsScreen(
         if (page != null) {
             Column(modifier = Modifier.fillMaxSize()) {
                 FocusTopBar(
-                    title = page.title,
+                    title = page.localizedTitle(st),
                     onBack = { activePageName = null },
                     trailing = {
                         HelpIconButton(
-                            onClick = { tour?.openHelpMenu(TourId.SETTINGS) },
+                            onClick = { tour?.openHelpMenu(page.tourId) },
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     },
@@ -172,7 +175,7 @@ fun SettingsScreen(
                             onCopyBackup = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("FocusLock Backup", onExportBackupJson()))
-                                backupStatus = "Backup copied." to true
+                                backupStatus = st.backupCopied to true
                             },
                             onOpenRestore = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -214,7 +217,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Settings",
+                            text = strings.nav.settings,
                             style = MaterialTheme.typography.headlineMedium,
                             color = FocusTheme.palette.textPrimary,
                         )
@@ -230,7 +233,7 @@ fun SettingsScreen(
                             FocusTheme.palette.accent
                         }
                         FocusListRow(
-                            title = item.title,
+                            title = item.localizedTitle(st),
                             icon = item.icon,
                             iconTint = statusTint,
                             onClick = { activePageName = item.name },
@@ -239,7 +242,7 @@ fun SettingsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (item == SettingsPage.STRICT_MODE && lockState.isStrictModeLocked) {
                                         StatusPill(
-                                            label = "Locked",
+                                            label = strings.common.locked,
                                             tint = FocusTheme.palette.accent,
                                             background = FocusTheme.palette.accentSoft,
                                             icon = AppIcons.Lock,
@@ -285,7 +288,7 @@ fun SettingsScreen(
                 val result = onImportBackupJson(restoreInput.trim())
                 backupStatus = result.fold(
                     onSuccess = { it to true },
-                    onFailure = { (it.message ?: "Invalid backup JSON.") to false },
+                    onFailure = { (it.message ?: st.invalidBackupJson) to false },
                 )
                 showRestoreDialog = false
             },
@@ -319,4 +322,14 @@ fun SettingsScreen(
             onDismiss = { showResetConfirm = false },
         )
     }
+}
+
+private fun SettingsPage.localizedTitle(st: SettingsStrings): String = when (this) {
+    SettingsPage.PROTECTION -> st.pageProtection
+    SettingsPage.STRICT_MODE -> st.pageStrictMode
+    SettingsPage.FOCUS -> st.pageFocus
+    SettingsPage.ROUTINES -> st.pageRoutines
+    SettingsPage.APPEARANCE -> st.pageAppearance
+    SettingsPage.PRIVACY_DATA -> st.pagePrivacyData
+    SettingsPage.ABOUT -> st.pageAbout
 }

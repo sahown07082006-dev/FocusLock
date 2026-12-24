@@ -3,6 +3,7 @@ package com.shawon.focuslock.core.guidance
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -24,7 +25,13 @@ class TourController(
     var activeTour by mutableStateOf<TourId?>(null)
         private set
 
+    var activeSteps by mutableStateOf<List<TourStep>>(emptyList())
+        private set
+
     var currentStepIndex by mutableIntStateOf(0)
+        private set
+
+    var isSteppingForward by mutableStateOf(true)
         private set
 
     var helpSheetTour by mutableStateOf<TourId?>(null)
@@ -36,18 +43,18 @@ class TourController(
     var activeExplanation by mutableStateOf<SettingExplanation?>(null)
         private set
 
-    // Plain non-observable map: zero Compose snapshot writes or recompositions when no tour is running
+    var isBangla: Boolean = false
+
+    // Plain non-observable maps: zero Compose snapshot writes when tour is closed
     private val targetBounds = HashMap<String, Rect>()
     private val bringIntoViewMap = HashMap<String, BringIntoViewRequester>()
-
-    // Observable state updated ONLY for the single currently highlighted target during an active tour
     private var activeTargetBounds by mutableStateOf<Rect?>(null)
 
     val currentSteps: List<TourStep>
-        get() = activeTour?.let { GuidanceContent.tourSteps(it) } ?: emptyList()
+        get() = activeSteps
 
     val currentStep: TourStep?
-        get() = currentSteps.getOrNull(currentStepIndex)
+        get() = activeSteps.getOrNull(currentStepIndex)
 
     fun currentTargetRect(): Rect? = activeTargetBounds
 
@@ -71,7 +78,7 @@ class TourController(
     }
 
     fun showExplanation(id: String) {
-        GuidanceContent.getExplanation(id)?.let {
+        GuidanceContent.getExplanation(id, isBangla)?.let {
             activeExplanation = it
         }
     }
@@ -84,26 +91,36 @@ class TourController(
         helpSheetTour = null
         learnDialogTour = null
         activeExplanation = null
-        val steps = GuidanceContent.tourSteps(tourId)
-        if (steps.isEmpty()) return
+
+        val rawSteps = GuidanceContent.tourSteps(tourId, isBangla)
+        val filtered = rawSteps.filter { step ->
+            !step.onlyIfTargetVisible || targetBounds.containsKey(step.targetId)
+        }
+        val finalSteps = if (filtered.isNotEmpty()) filtered else rawSteps
+        if (finalSteps.isEmpty()) return
+
+        isSteppingForward = true
         activeTour = tourId
-        currentStepIndex = initialStep.coerceIn(0, steps.lastIndex)
+        activeSteps = finalSteps
+        currentStepIndex = initialStep.coerceIn(0, finalSteps.lastIndex)
         syncActiveTargetBounds()
     }
 
     fun restoreTourState(tourId: TourId?, stepIdx: Int) {
         if (tourId == null) return
-        val steps = GuidanceContent.tourSteps(tourId)
-        if (steps.isEmpty()) return
+        val rawSteps = GuidanceContent.tourSteps(tourId, isBangla)
+        if (rawSteps.isEmpty()) return
+        isSteppingForward = true
         activeTour = tourId
-        currentStepIndex = stepIdx.coerceIn(0, steps.lastIndex)
+        activeSteps = rawSteps
+        currentStepIndex = stepIdx.coerceIn(0, rawSteps.lastIndex)
         syncActiveTargetBounds()
     }
 
     fun nextStep() {
-        val tour = activeTour ?: return
-        val steps = GuidanceContent.tourSteps(tour)
-        if (currentStepIndex < steps.lastIndex) {
+        if (activeTour == null) return
+        if (currentStepIndex < activeSteps.lastIndex) {
+            isSteppingForward = true
             currentStepIndex += 1
             syncActiveTargetBounds()
         } else {
@@ -113,6 +130,7 @@ class TourController(
 
     fun previousStep() {
         if (currentStepIndex > 0) {
+            isSteppingForward = false
             currentStepIndex -= 1
             syncActiveTargetBounds()
         }
@@ -151,6 +169,13 @@ class TourController(
         }
     }
 
+    fun unregisterBounds(targetId: String) {
+        targetBounds.remove(targetId)
+        if (activeTour != null && targetId == currentStep?.targetId) {
+            activeTargetBounds = null
+        }
+    }
+
     fun getOrCreateRequester(targetId: String): BringIntoViewRequester {
         return bringIntoViewMap.getOrPut(targetId) { BringIntoViewRequester() }
     }
@@ -171,6 +196,7 @@ class TourController(
 
     private fun clearActiveTourState() {
         activeTour = null
+        activeSteps = emptyList()
         currentStepIndex = 0
         activeTargetBounds = null
     }
@@ -187,6 +213,11 @@ fun Modifier.tourTarget(
     return composed {
         val requester = remember(controller, targetId) {
             controller.getOrCreateRequester(targetId)
+        }
+        DisposableEffect(controller, targetId) {
+            onDispose {
+                controller.unregisterBounds(targetId)
+            }
         }
         this
             .bringIntoViewRequester(requester)

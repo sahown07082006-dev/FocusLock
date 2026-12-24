@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FocusLock</string>
+    <string name="accessibility_service_description">সক্রিয় FocusLock সেশন চলাকালীন কোন অ্যাপটি ফোরগ্রাউন্ডে চলছে তা শনাক্ত করে, যাতে অমনোযোগী অ্যাপ খুললে আপনাকে ফোকাস স্ক্রিনে ফিরিয়ে আনা যায়। FocusLock কখনোই স্ক্রিনের লেখা পড়ে না, ব্যক্তিগত তথ্য সংগ্রহ করে না বা ইন্টারনেটে কোনো ডেটা পাঠায় না।</string>
+</resources>

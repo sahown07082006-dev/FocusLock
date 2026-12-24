@@ -1,5 +1,17 @@
 package com.shawon.focuslock.domain.model
 
+enum class AppLanguage {
+    SYSTEM,
+    ENGLISH,
+    BANGLA;
+
+    companion object {
+        fun safeValueOf(raw: String?): AppLanguage {
+            return entries.firstOrNull { it.name == raw } ?: SYSTEM
+        }
+    }
+}
+
 enum class ThemeMode {
     DARK,
     LIGHT,
@@ -168,6 +180,7 @@ data class FocusStatistics(
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val hapticsEnabled: Boolean = true,
     val animationsEnabled: Boolean = true,
     val defaultDurationMinutes: Int = 25,

@@ -120,6 +120,9 @@ fun RoutineEditorScreen(
     onBack: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val rt = strings.routines
+    val c = strings.common
     BackHandler(onBack = onBack)
     val now = System.currentTimeMillis()
     val isLocked = !draft.isNew && draft.isLocked(now)
@@ -128,7 +131,7 @@ fun RoutineEditorScreen(
     val canSave = nameValid && draft.repeatDays.isNotEmpty() && draft.durationMinutes in 5..720
 
     var pendingLockMinutes by remember { mutableStateOf<Int?>(null) }
-    val lockOptions = listOf(360 to "6h", 1440 to "1d", 4320 to "3d", 10080 to "7d", 21600 to "15d")
+    val lockOptions = listOf(360, 1440, 4320, 10080, 21600)
 
     val endTotalMin = (draft.startHour * 60 + draft.startMinute + draft.durationMinutes) % 1440
     val scheduleSummary = "${TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute)} – ${TimeUtils.formatTimeOfDay(endTotalMin / 60, endTotalMin % 60)}"
@@ -140,9 +143,9 @@ fun RoutineEditorScreen(
             Column(modifier = Modifier.background(FocusTheme.palette.background).statusBarsPadding()) {
                 FocusTopBar(
                     title = when {
-                        isLocked -> "Locked routine"
-                        draft.isNew -> "New routine"
-                        else -> "Edit routine"
+                        isLocked -> rt.lockedRoutineTitle
+                        draft.isNew -> rt.newRoutineTitle
+                        else -> rt.editRoutineTitle
                     },
                     onBack = onBack,
                     trailing = {
@@ -171,7 +174,7 @@ fun RoutineEditorScreen(
                     .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
             ) {
                 PrimaryActionButton(
-                    text = if (isLocked) "Save lock extension" else "Save routine",
+                    text = if (isLocked) rt.saveLockExt else rt.saveRoutine,
                     icon = if (isLocked) AppIcons.Lock else AppIcons.Check,
                     enabled = canSave,
                     onClick = onSave,
@@ -195,11 +198,11 @@ fun RoutineEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .tourTarget(tour, "routine_name_field"),
-                label = { Text("Routine name") },
+                label = { Text(rt.routineNameLabel) },
                 singleLine = true,
                 isError = !nameValid,
                 supportingText = if (!nameValid) {
-                    { Text("Enter a name", color = FocusTheme.palette.danger) }
+                    { Text(rt.enterNameError, color = FocusTheme.palette.danger) }
                 } else {
                     null
                 },
@@ -229,7 +232,7 @@ fun RoutineEditorScreen(
             ) {
                 Column(modifier = Modifier.padding(FocusSpacing.lg)) {
                     Text(
-                        text = "Start time",
+                        text = rt.startTime,
                         style = MaterialTheme.typography.labelMedium,
                         color = FocusTheme.palette.textMuted,
                     )
@@ -265,7 +268,7 @@ fun RoutineEditorScreen(
 
                 Column(modifier = Modifier.padding(FocusSpacing.lg)) {
                     Text(
-                        text = "Duration",
+                        text = rt.duration,
                         style = MaterialTheme.typography.labelMedium,
                         color = FocusTheme.palette.textMuted,
                     )
@@ -276,7 +279,7 @@ fun RoutineEditorScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = TimeUtils.formatDurationMinutes(draft.durationMinutes),
+                            text = TimeUtils.formatDurationMinutes(draft.durationMinutes, strings.time),
                             style = MaterialTheme.typography.headlineMedium,
                             color = FocusTheme.palette.textPrimary,
                         )
@@ -300,7 +303,7 @@ fun RoutineEditorScreen(
 
                 Column(modifier = Modifier.padding(FocusSpacing.lg)) {
                     Text(
-                        text = "Repeat",
+                        text = rt.repeat,
                         style = MaterialTheme.typography.labelMedium,
                         color = FocusTheme.palette.textMuted,
                     )
@@ -330,7 +333,7 @@ fun RoutineEditorScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = TimeUtils.dayShortLabel(isoDay),
+                                    text = TimeUtils.dayShortLabel(isoDay, strings.time),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (active) FocusTheme.palette.onAccent else FocusTheme.palette.textSecondary,
                                 )
@@ -347,17 +350,17 @@ fun RoutineEditorScreen(
                     .tourTarget(tour, "routine_apps_card"),
             ) {
                 FocusListRow(
-                    title = "Essential apps",
+                    title = rt.essentialApps,
                     icon = AppIcons.Grid,
                     onClick = if (isLocked) null else onPickAllowedApps,
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SettingInfoIconButton(
                                 onClick = { tour?.showExplanation("focus_essential_apps") },
-                                contentDescriptionText = "About essential apps",
+                                contentDescriptionText = rt.aboutEssentialsCd,
                             )
                             Text(
-                                text = if (draft.allowedPackages.isEmpty()) "Default" else "${draft.allowedPackages.size}",
+                                text = if (draft.allowedPackages.isEmpty()) rt.defaultLabel else "${draft.allowedPackages.size}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = FocusTheme.palette.textSecondary,
                             )
@@ -402,15 +405,15 @@ fun RoutineEditorScreen(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = if (isLocked) "Routine locked" else "Lock routine",
+                                text = if (isLocked) rt.routineLocked else rt.lockRoutine,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = FocusTheme.palette.textPrimary,
                             )
                             Text(
                                 text = if (draft.isLocked(now)) {
-                                    "${TimeUtils.formatDurationMillisShort(lockRemainingMs)} remaining"
+                                    "${TimeUtils.formatDurationMillisShort(lockRemainingMs, strings.time)} ${c.remaining}"
                                 } else {
-                                    "Prevents disabling or deleting until timer ends."
+                                    rt.lockDesc
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (draft.isLocked(now)) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
@@ -419,7 +422,7 @@ fun RoutineEditorScreen(
                     }
                     if (!isLocked && draft.lockedUntilWallMs != null) {
                         TextButton(onClick = { onDraftChange(draft.copy(lockedUntilWallMs = null)) }) {
-                            Text("Clear", color = FocusTheme.palette.textSecondary)
+                            Text(rt.clear, color = FocusTheme.palette.textSecondary)
                         }
                     }
                 }
@@ -428,7 +431,8 @@ fun RoutineEditorScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    lockOptions.forEach { (minutes, label) ->
+                    lockOptions.forEach { minutes ->
+                        val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -456,14 +460,14 @@ fun RoutineEditorScreen(
                     strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
                 ) {
                     Text(
-                        text = "Schedule overlap",
+                        text = rt.scheduleOverlap,
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.warning,
                     )
                     Spacer(Modifier.height(4.dp))
                     overlaps.take(3).forEach { w ->
                         Text(
-                            text = "Overlaps \"${w.secondRoutineName}\" on ${w.dayLabel}.",
+                            text = String.format(rt.overlapFmt, w.secondRoutineName, w.dayLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             color = FocusTheme.palette.textSecondary,
                         )
@@ -483,7 +487,7 @@ fun RoutineEditorScreen(
             containerColor = FocusTheme.palette.surface,
             title = {
                 Text(
-                    text = if (isLocked) "Extend routine lock?" else "Lock this routine?",
+                    text = if (isLocked) rt.extendLockTitle else rt.newLockTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = FocusTheme.palette.textPrimary,
                 )
@@ -491,9 +495,9 @@ fun RoutineEditorScreen(
             text = {
                 Text(
                     text = if (isLocked) {
-                        "Adds ${TimeUtils.formatDurationMinutes(confirmMinutes)} to the current lock."
+                        String.format(rt.extendLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
                     } else {
-                        "For ${TimeUtils.formatDurationMinutes(confirmMinutes)}, this routine stays ON and cannot be edited or deleted."
+                        String.format(rt.newLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
@@ -510,12 +514,12 @@ fun RoutineEditorScreen(
                     onDraftChange(draft.copy(enabled = true, lockedUntilWallMs = target))
                     pendingLockMinutes = null
                 }) {
-                    Text("Lock", color = FocusTheme.palette.accent)
+                    Text(rt.lockAction, color = FocusTheme.palette.accent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingLockMinutes = null }) {
-                    Text("Cancel", color = FocusTheme.palette.textSecondary)
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
                 }
             },
         )

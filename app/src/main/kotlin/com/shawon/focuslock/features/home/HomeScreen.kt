@@ -74,8 +74,7 @@ import com.shawon.focuslock.features.home.components.CustomDurationDialog
 import com.shawon.focuslock.features.home.components.LongSessionConfirmDialog
 import com.shawon.focuslock.features.home.components.ProtectionDisabledWarningDialog
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -104,6 +103,9 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val animationsEnabled = FocusTheme.animationsEnabled
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val h = strings.home
+    val c = strings.common
 
     var selectedMinutes by remember(defaultDurationMinutes) {
         mutableIntStateOf(defaultDurationMinutes.coerceIn(5, 4320))
@@ -118,8 +120,8 @@ fun HomeScreen(
     val latestHaptics by rememberUpdatedState(hapticsEnabled)
     val dialScale = remember { Animatable(1f) }
 
-    val dateLabel = remember {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    val dateLabel = remember(strings.isBangla) {
+        TimeUtils.formatDateWithAsciiDigits(System.currentTimeMillis(), "EEE, MMM d", strings.isBangla)
     }
 
     val presets = listOf(15, 30, 45, 60)
@@ -185,7 +187,7 @@ fun HomeScreen(
     val timerPreviewText = if (selectedMinutes < 100) {
         String.format(Locale.US, "%02d:00", selectedMinutes)
     } else {
-        TimeUtils.formatDurationMinutes(selectedMinutes)
+        TimeUtils.formatDurationMinutes(selectedMinutes, strings.time)
     }
 
     val pillTint = when {
@@ -233,9 +235,9 @@ fun HomeScreen(
             ) {
                 StatusPill(
                     label = when {
-                        protectionHealth.status.isFullyProtected -> "Protected"
-                        protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> "Off"
-                        else -> "Limited"
+                        protectionHealth.status.isFullyProtected -> h.protectedPill
+                        protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> c.off
+                        else -> h.limitedPill
                     },
                     tint = pillTint,
                     background = pillBg,
@@ -253,28 +255,29 @@ fun HomeScreen(
                 padding = FocusSpacing.md,
                 containerColor = FocusTheme.palette.warningSoft,
                 strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
+                modifier = Modifier.tourTarget(tour, "home_recovery_card"),
             ) {
                 Text(
-                    text = "Interrupted session",
+                    text = h.interruptedSession,
                     style = MaterialTheme.typography.titleMedium,
                     color = FocusTheme.palette.textPrimary,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = sessionSnapshot.interruptionNotice
-                        ?: "${TimeUtils.formatCountdown(sessionSnapshot.remainingMillis)} remaining",
+                        ?: "${TimeUtils.formatCountdown(sessionSnapshot.remainingMillis)} ${c.remaining}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
                 )
                 Spacer(Modifier.height(FocusSpacing.md))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryActionButton(
-                        text = "Resume",
+                        text = h.resume,
                         onClick = onResumeRecovered,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = "Finish",
+                        text = c.finish,
                         onClick = onDismissRecovered,
                         modifier = Modifier.weight(1f),
                     )
@@ -342,7 +345,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Focus time",
+                    text = h.focusTime,
                     style = MaterialTheme.typography.labelMedium,
                     color = FocusTheme.palette.textMuted,
                 )
@@ -352,7 +355,7 @@ fun HomeScreen(
         Spacer(Modifier.height(FocusSpacing.section))
 
         PrimaryActionButton(
-            text = "Start Focus",
+            text = h.startFocus,
             icon = AppIcons.Play,
             onClick = { triggerStart() },
             enabled = !sessionSnapshot.needsRecovery,
@@ -373,7 +376,7 @@ fun HomeScreen(
             ) {
                 presets.forEach { preset ->
                     DurationPresetChip(
-                        value = "${preset}m",
+                        value = "$preset${strings.time.unitMin}",
                         selected = selectedMinutes == preset,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -384,7 +387,7 @@ fun HomeScreen(
                     )
                 }
                 DurationPresetChip(
-                    value = "Custom",
+                    value = h.custom,
                     selected = selectedMinutes !in presets,
                     modifier = Modifier.weight(1.18f),
                     onClick = {
@@ -430,12 +433,12 @@ fun HomeScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Today's progress",
+                        text = h.todaysProgress,
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
                     Text(
-                        text = "${TimeUtils.formatDurationMinutes(todayMinutes)} / ${TimeUtils.formatDurationMinutes(safeGoal)}",
+                        text = "${TimeUtils.formatDurationMinutes(todayMinutes, strings.time)} / ${TimeUtils.formatDurationMinutes(safeGoal, strings.time)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = FocusTheme.palette.textSecondary,
                     )
@@ -455,7 +458,7 @@ fun HomeScreen(
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        text = "${currentStreakDays}d",
+                        text = "$currentStreakDays${strings.time.unitDay}",
                         style = MaterialTheme.typography.labelMedium,
                         color = FocusTheme.palette.accent,
                     )
@@ -478,7 +481,7 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Essential apps",
+                        text = h.essentialApps,
                         style = MaterialTheme.typography.titleMedium,
                         color = FocusTheme.palette.textPrimary,
                     )
@@ -490,7 +493,7 @@ fun HomeScreen(
                         )
                     } else {
                         Text(
-                            text = if (allowedCount == 0) "Calls & system only" else "$allowedCount allowed",
+                            text = if (allowedCount == 0) h.callsSystemOnly else "$allowedCount ${h.allowedSuffix}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = FocusTheme.palette.textSecondary,
                             maxLines = 1,
@@ -500,7 +503,7 @@ fun HomeScreen(
                 }
                 Icon(
                     imageVector = AppIcons.ChevronRight,
-                    contentDescription = "Edit essentials",
+                    contentDescription = h.editEssentialsCd,
                     tint = FocusTheme.palette.textMuted,
                     modifier = Modifier.size(18.dp),
                 )
@@ -532,7 +535,7 @@ fun HomeScreen(
                     )
                     Icon(
                         imageVector = AppIcons.ChevronRight,
-                        contentDescription = "Open protection",
+                        contentDescription = h.openProtectionCd,
                         tint = FocusTheme.palette.textMuted,
                         modifier = Modifier.size(18.dp),
                     )

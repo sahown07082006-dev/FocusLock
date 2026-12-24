@@ -7,6 +7,7 @@ import com.shawon.focuslock.blocking.FocusAccessibilityService
 import com.shawon.focuslock.blocking.SystemPackagesResolver
 import com.shawon.focuslock.core.guidance.GuidanceStore
 import com.shawon.focuslock.core.hardware.FlashlightController
+import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.SessionClock
 import com.shawon.focuslock.core.time.SystemSessionClock
@@ -89,6 +90,7 @@ class AppContainer(context: Context) {
                 val p = preferencesStore.current()
                 p.strictModeEnabled && p.blockSettingsInStrictMode
             },
+            stringsProvider = { AppStringsProvider.get(appContext, preferencesStore.current().language) },
         )
 
         protectionStatusManager = ProtectionStatusManager(
@@ -96,6 +98,7 @@ class AppContainer(context: Context) {
             isSessionActive = { sessionCoordinator.isSessionActive() },
             isRecoveryRequired = { sessionCoordinator.state.value.needsRecovery },
             isStealthModeEnabled = { preferencesStore.current().stealthModeNoFgs },
+            stringsProvider = { AppStringsProvider.get(appContext, preferencesStore.current().language).protection },
         )
 
         routineSchedulerEngine = RoutineSchedulerEngine(

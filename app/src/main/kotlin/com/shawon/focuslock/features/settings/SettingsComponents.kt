@@ -91,6 +91,7 @@ fun SettingsStatusRow(
     onInfoClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -112,13 +113,13 @@ fun SettingsStatusRow(
             if (onInfoClick != null) {
                 SettingInfoIconButton(
                     onClick = onInfoClick,
-                    contentDescriptionText = "About $label",
+                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
                 )
             }
         }
         Spacer(Modifier.width(6.dp))
         StatusPill(
-            label = if (active) "Active" else "Fix",
+            label = if (active) strings.common.active else strings.common.fix,
             tint = if (active) FocusTheme.palette.success else FocusTheme.palette.warning,
             background = if (active) FocusTheme.palette.successSoft else FocusTheme.palette.warningSoft,
             icon = if (active) AppIcons.Check else null,
@@ -134,6 +135,7 @@ fun SettingsToggleRow(
     onInfoClick: (() -> Unit)? = null,
     onToggle: (Boolean) -> Unit,
 ) {
+    val strings = FocusTheme.strings
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -156,7 +158,7 @@ fun SettingsToggleRow(
                 Spacer(Modifier.width(5.dp))
                 Icon(
                     imageVector = AppIcons.Lock,
-                    contentDescription = "Locked",
+                    contentDescription = strings.common.locked,
                     tint = FocusTheme.palette.accent,
                     modifier = Modifier.size(13.dp),
                 )
@@ -164,7 +166,7 @@ fun SettingsToggleRow(
             if (onInfoClick != null) {
                 SettingInfoIconButton(
                     onClick = onInfoClick,
-                    contentDescriptionText = "About $label",
+                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
                 )
             }
         }
@@ -187,6 +189,7 @@ fun SettingsStepperRow(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -207,7 +210,7 @@ fun SettingsStepperRow(
             if (onInfoClick != null) {
                 SettingInfoIconButton(
                     onClick = onInfoClick,
-                    contentDescriptionText = "About $label",
+                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
                 )
             }
         }
@@ -252,13 +255,15 @@ fun RestoreBackupDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val st = strings.settings
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FocusRadius.modal),
         containerColor = FocusTheme.palette.surface,
         title = {
             Text(
-                text = "Restore backup",
+                text = st.restoreBackupTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = FocusTheme.palette.textPrimary,
             )
@@ -267,7 +272,7 @@ fun RestoreBackupDialog(
             OutlinedTextField(
                 value = input,
                 onValueChange = onInputChange,
-                label = { Text("Paste JSON backup") },
+                label = { Text(st.pasteJsonLabel) },
                 maxLines = 8,
                 shape = RoundedCornerShape(FocusRadius.md),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -285,14 +290,14 @@ fun RestoreBackupDialog(
         confirmButton = {
             TextButton(enabled = input.trim().startsWith("{"), onClick = onConfirm) {
                 Text(
-                    text = "Restore",
+                    text = st.restoreAction,
                     color = if (input.trim().startsWith("{")) FocusTheme.palette.accent else FocusTheme.palette.textMuted,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FocusTheme.palette.textSecondary)
+                Text(strings.common.cancel, color = FocusTheme.palette.textSecondary)
             }
         },
     )
@@ -305,6 +310,7 @@ fun OemGuidanceDialog(
     onOpenAppInfo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val st = FocusTheme.strings.settings
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FocusRadius.modal),
@@ -329,12 +335,12 @@ fun OemGuidanceDialog(
         },
         confirmButton = {
             TextButton(onClick = onOpenBattery) {
-                Text("Battery", color = FocusTheme.palette.accent)
+                Text(st.batteryAction, color = FocusTheme.palette.accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onOpenAppInfo) {
-                Text("App Info", color = FocusTheme.palette.textSecondary)
+                Text(st.appInfoAction, color = FocusTheme.palette.textSecondary)
             }
         },
     )
@@ -345,32 +351,34 @@ fun DeleteDataConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = FocusTheme.strings
+    val st = strings.settings
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FocusRadius.modal),
         containerColor = FocusTheme.palette.surface,
         title = {
             Text(
-                text = "Delete all local data?",
+                text = st.deleteAllTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = FocusTheme.palette.textPrimary,
             )
         },
         text = {
             Text(
-                text = "Clears history, routines, allowed apps, and preferences.",
+                text = st.deleteAllBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = FocusTheme.palette.textSecondary,
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Delete", color = FocusTheme.palette.danger)
+                Text(strings.common.delete, color = FocusTheme.palette.danger)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FocusTheme.palette.textSecondary)
+                Text(strings.common.cancel, color = FocusTheme.palette.textSecondary)
             }
         },
     )

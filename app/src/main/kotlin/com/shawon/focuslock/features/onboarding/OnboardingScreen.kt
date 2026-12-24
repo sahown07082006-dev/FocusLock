@@ -64,6 +64,9 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     val tour = LocalTourController.current
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
+    val c = strings.common
     var page by remember { mutableIntStateOf(0) }
     val totalPages = 6
 
@@ -72,9 +75,7 @@ fun OnboardingScreen(
     }
 
     LaunchedEffect(page) {
-        if (page != 4) {
-            tour?.dismissTourOnNavigation()
-        }
+        tour?.dismissTourOnNavigation()
     }
 
     BackHandler(enabled = page > 0 && tour?.activeTour == null) { page -= 1 }
@@ -82,6 +83,15 @@ fun OnboardingScreen(
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { onRefreshPermissions() }
+
+    val pageTourId = when (page) {
+        1 -> TourId.ONBOARDING_GOAL
+        2 -> TourId.ONBOARDING_ESSENTIALS
+        3 -> TourId.ONBOARDING_HOW_IT_WORKS
+        4 -> TourId.ONBOARDING_PERMISSIONS
+        5 -> TourId.ONBOARDING_READY
+        else -> null
+    }
 
     val motionMs = if (FocusTheme.animationsEnabled) 200 else 0
 
@@ -116,12 +126,12 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (page == 4) {
-                        HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ONBOARDING_PERMISSIONS) })
+                    if (pageTourId != null) {
+                        HelpIconButton(onClick = { tour?.openHelpMenu(pageTourId) })
                     }
                     if (page < totalPages - 1) {
                         TextButton(onClick = { onComplete(false) }) {
-                            Text("Skip", color = FocusTheme.palette.textSecondary)
+                            Text(c.skip, color = FocusTheme.palette.textSecondary)
                         }
                     }
                 }
@@ -142,25 +152,25 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (page) {
-                        0 -> PrimaryActionButton(text = "Get started", onClick = { page = 1 })
+                        0 -> PrimaryActionButton(text = ob.getStarted, onClick = { page = 1 })
                         totalPages - 1 -> {
                             PrimaryActionButton(
-                                text = "Start first session",
+                                text = ob.startFirstSession,
                                 icon = AppIcons.Play,
                                 onClick = { onComplete(true) },
                             )
                             SecondaryActionButton(
-                                text = "Explore FocusLock",
+                                text = ob.exploreApp,
                                 onClick = { onComplete(false) },
                             )
                         }
                         else -> {
                             PrimaryActionButton(
-                                text = if (page == 4) "Continue" else "Next",
+                                text = if (page == 4) ob.continueBtn else c.next,
                                 onClick = { page += 1 },
                             )
                             SecondaryActionButton(
-                                text = "Back",
+                                text = c.back,
                                 onClick = { page -= 1 },
                             )
                         }

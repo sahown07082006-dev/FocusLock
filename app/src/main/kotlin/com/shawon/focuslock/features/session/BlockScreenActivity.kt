@@ -65,7 +65,10 @@ class BlockScreenActivity : ComponentActivity() {
                 }
             }
 
-            FocusLockTheme(themeMode = prefs.themeMode, animationsEnabled = prefs.animationsEnabled) {
+            FocusLockTheme(themeMode = prefs.themeMode, animationsEnabled = prefs.animationsEnabled, appLanguage = prefs.language) {
+                val strings = FocusTheme.strings
+                val ss = strings.session
+                val c = strings.common
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = FocusTheme.palette.background,
@@ -79,21 +82,21 @@ class BlockScreenActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.Center,
                     ) {
                         StatusPill(
-                            label = if (health.status.isFullyProtected) "Session Protected" else health.headline,
+                            label = if (health.status.isFullyProtected) ss.sessionProtected else health.headline,
                             tint = if (health.status.isFullyProtected) FocusTheme.palette.accent else FocusTheme.palette.warning,
                             background = if (health.status.isFullyProtected) FocusTheme.palette.accentSoft else FocusTheme.palette.warningSoft,
                             icon = if (health.status.isFullyProtected) AppIcons.ShieldCheck else AppIcons.Warning,
                         )
                         Spacer(Modifier.height(FocusSpacing.xl))
                         Text(
-                            text = "You chose to focus.",
+                            text = ss.choseToFocus,
                             style = MaterialTheme.typography.headlineMedium,
                             color = FocusTheme.palette.textPrimary,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(FocusSpacing.xs))
                         Text(
-                            text = "Your session is still running.",
+                            text = ss.sessionRunning,
                             style = MaterialTheme.typography.bodyLarge,
                             color = FocusTheme.palette.textSecondary,
                             textAlign = TextAlign.Center,
@@ -120,7 +123,7 @@ class BlockScreenActivity : ComponentActivity() {
                                     color = FocusTheme.palette.textPrimary,
                                 )
                                 Text(
-                                    text = "remaining",
+                                    text = c.remaining,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = FocusTheme.palette.textMuted,
                                 )
@@ -129,7 +132,7 @@ class BlockScreenActivity : ComponentActivity() {
 
                         Spacer(Modifier.height(FocusSpacing.xxl))
                         PrimaryActionButton(
-                            text = "Return to FocusLock",
+                            text = ss.returnToApp,
                             icon = AppIcons.Shield,
                             onClick = {
                                 val open = Intent(this@BlockScreenActivity, MainActivity::class.java).apply {
@@ -141,7 +144,7 @@ class BlockScreenActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(10.dp))
                         SecondaryActionButton(
-                            text = "Home screen",
+                            text = ss.homeScreen,
                             onClick = {
                                 pendingHomeExit = true
                                 container.blockingController.dismissOverlay()
