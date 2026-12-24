@@ -12,7 +12,7 @@
 
 <br/>
 
-[English](#overview) • [বাংলা](#সংক্ষিপ্ত-পরিচিতি) • [Features](#key-features) • [Privacy](#privacy--transparency) • [Download](#installation)
+[English](#overview) • [বাংলা](#সংক্ষিপ্ত-পরিচিতি) • [Screenshots](#screenshots--স্ক্রিনশটসমূহ) • [Features](#key-features) • [Privacy](#privacy--transparency) • [Download](#installation)
 
 </div>
 
@@ -29,6 +29,28 @@ Unlike conventional screen-time blockers, FocusLock requires no cloud accounts, 
 ## সংক্ষিপ্ত পরিচিতি
 
 **FocusLock** একটি সম্পূর্ণ অফলাইন, প্রাইভেসি-ফার্স্ট অ্যান্ড্রয়েড অ্যাপ্লিকেশন যা মনোযোগের বিভ্রান্তি কমিয়ে গভীর কাজে মনোনিবেশ করতে সাহায্য করে। অ্যাপটি সক্রিয় সেশন চলাকালীন বিভ্রান্তিকর অ্যাপগুলো স্থানীয়ভাবে ব্লক করে এবং প্রস্থান ঠেকাতে কড়া প্রোটেকশন গার্ড পরিচালনা করে। একই সাথে জরুরি কল, মেসেজ এবং কাজের টুলগুলো যেকোনো সময় ব্যবহারের জন্য উন্মুক্ত রাখা যায়।
+
+---
+
+---
+
+## Screenshots / স্ক্রিনশটসমূহ
+
+<div align="center">
+
+| Home (হোম) | Active Session (সক্রিয় সেশন) | Routines (রুটিন) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01_home.png" width="230"/> | <img src="docs/screenshots/03_active_session.png" width="230"/> | <img src="docs/screenshots/04_routines.png" width="230"/> |
+
+| Routine Editor (এডিটর) | App Whitelist (অ্যাপ বাছাই) | Insights (বিশ্লেষণ) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/05_routine_editor.png" width="230"/> | <img src="docs/screenshots/06_app_picker.png" width="230"/> | <img src="docs/screenshots/07_insights.png" width="230"/> |
+
+| Progress & Tower (টাওয়ার) | Strict Protection (কঠোর মোড) | Settings (সেটিংস) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/08_progress_tower.png" width="230"/> | <img src="docs/screenshots/10_strict_mode.png" width="230"/> | <img src="docs/screenshots/09_settings.png" width="230"/> |
+
+</div>
 
 ---
 
