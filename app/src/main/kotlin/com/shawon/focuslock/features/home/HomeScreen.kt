@@ -344,10 +344,17 @@ fun HomeScreen(
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(2.dp))
+                val minuteBucket = System.currentTimeMillis() / 60_000L
+                val previewEndText = remember(selectedMinutes, strings.isBangla, minuteBucket) {
+                    val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
+                    val pat = if (selectedMinutes > 720) "EEE, h:mm a" else "h:mm a"
+                    "${h.endsPrefix} ${TimeUtils.formatDateWithAsciiDigits(endWall, pat, strings.isBangla)}"
+                }
                 Text(
-                    text = h.focusTime,
+                    text = previewEndText,
                     style = MaterialTheme.typography.labelMedium,
                     color = FocusTheme.palette.textMuted,
+                    maxLines = 1,
                 )
             }
         }
