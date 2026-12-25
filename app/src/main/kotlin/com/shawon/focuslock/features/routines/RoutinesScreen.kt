@@ -45,6 +45,7 @@ import com.shawon.focuslock.core.designsystem.FocusSwitch
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
@@ -66,6 +67,7 @@ fun RoutinesScreen(
     onOpenExactAlarmSettings: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.ROUTINES)
     val strings = FocusTheme.strings
     val rt = strings.routines
     val c = strings.common

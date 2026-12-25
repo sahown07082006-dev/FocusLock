@@ -124,6 +124,8 @@ class PreferencesStore(context: Context) {
             put("exitCooldownSeconds", p.exitCooldownSeconds)
             put("routineMissedPolicy", p.routineMissedPolicy.name)
             put("routineConflictPolicy", p.routineConflictPolicy.name)
+            put("autoToursEnabled", p.autoToursEnabled)
+            put("autoUpdateCheckEnabled", p.autoUpdateCheckEnabled)
         }
     }
 
@@ -155,6 +157,8 @@ class PreferencesStore(context: Context) {
                 exitCooldownSeconds = obj.optInt("exitCooldownSeconds", prev.exitCooldownSeconds).coerceIn(0, 60),
                 routineMissedPolicy = RoutineMissedPolicy.safeValueOf(obj.optString("routineMissedPolicy", prev.routineMissedPolicy.name)),
                 routineConflictPolicy = RoutineConflictPolicy.safeValueOf(obj.optString("routineConflictPolicy", prev.routineConflictPolicy.name)),
+                autoToursEnabled = obj.optBoolean("autoToursEnabled", prev.autoToursEnabled),
+                autoUpdateCheckEnabled = obj.optBoolean("autoUpdateCheckEnabled", prev.autoUpdateCheckEnabled),
             )
         }
     }
@@ -191,6 +195,10 @@ class PreferencesStore(context: Context) {
             routineConflictPolicy = RoutineConflictPolicy.safeValueOf(
                 prefs.getString(KEY_ROUTINE_CONFLICT_POLICY, RoutineConflictPolicy.KEEP_CURRENT_SESSION.name),
             ),
+            autoToursEnabled = prefs.getBoolean(KEY_AUTO_TOURS, true),
+            autoUpdateCheckEnabled = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
+            lastUpdateCheckMs = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L),
+            dismissedUpdateVersion = prefs.getString(KEY_DISMISSED_UPDATE_VER, null),
         )
     }
 
@@ -221,6 +229,12 @@ class PreferencesStore(context: Context) {
             .putInt(KEY_EXIT_COOLDOWN_SEC, p.exitCooldownSeconds)
             .putString(KEY_ROUTINE_MISSED_POLICY, p.routineMissedPolicy.name)
             .putString(KEY_ROUTINE_CONFLICT_POLICY, p.routineConflictPolicy.name)
+            .putBoolean(KEY_AUTO_TOURS, p.autoToursEnabled)
+            .putBoolean(KEY_AUTO_UPDATE_CHECK, p.autoUpdateCheckEnabled)
+            .putLong(KEY_LAST_UPDATE_CHECK_MS, p.lastUpdateCheckMs)
+
+        if (p.dismissedUpdateVersion != null) editor.putString(KEY_DISMISSED_UPDATE_VER, p.dismissedUpdateVersion)
+        else editor.remove(KEY_DISMISSED_UPDATE_VER)
 
         if (p.lastParachuteRefillDayKey != null) editor.putString(KEY_PARACHUTE_REFILL_DAY, p.lastParachuteRefillDayKey)
         else editor.remove(KEY_PARACHUTE_REFILL_DAY)
@@ -261,5 +275,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_ROUTINE_MISSED_POLICY = "routine_missed_policy"
         private const val KEY_ROUTINE_CONFLICT_POLICY = "routine_conflict_policy"
         private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
+        private const val KEY_AUTO_TOURS = "auto_tours_enabled"
+        private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check_enabled"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_DISMISSED_UPDATE_VER = "dismissed_update_ver"
     }
 }

@@ -42,6 +42,7 @@ import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
@@ -76,6 +77,7 @@ fun ActiveSessionScreen(
     onOpenProtectionHealth: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.ACTIVE_SESSION, delayMs = 450L)
     val strings = FocusTheme.strings
     val ss = strings.session
     val c = strings.common

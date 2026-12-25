@@ -66,6 +66,7 @@ import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.FocusTopBar
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
@@ -96,6 +97,7 @@ fun AppPickerScreen(
     var selected by remember(initialSelected) { mutableStateOf(initialSelected) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    AutoStartTourEffect(TourId.APP_PICKER, enabled = !isLoading || allApps.isNotEmpty())
 
     LaunchedEffect(Unit) {
         installedAppsRepository.loadApps(forceRefresh = false)

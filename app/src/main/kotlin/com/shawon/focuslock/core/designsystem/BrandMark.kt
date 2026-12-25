@@ -21,6 +21,7 @@ fun FocusLockBrandMark(
     tint: Color = FocusTheme.palette.accent,
 ) {
     val bgTint = FocusTheme.palette.accentSoft
+    val arcTint = FocusTheme.palette.textPrimary
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -39,28 +40,23 @@ fun FocusLockBrandMark(
         drawPath(
             path = shield,
             color = tint,
-            style = Stroke(
-                width = w * 0.08f,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            ),
+            style = Stroke(width = w * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
-        val ringInset = w * 0.33f
-        val ringSize = w - ringInset * 2f
+        val arcSize = w * 0.40f
         drawArc(
-            color = tint,
+            color = arcTint,
             startAngle = -55f,
             sweepAngle = 290f,
             useCenter = false,
-            topLeft = Offset(ringInset, ringInset + h * 0.02f),
-            size = Size(ringSize, ringSize),
-            style = Stroke(width = w * 0.075f, cap = StrokeCap.Round),
+            topLeft = Offset((w - arcSize) / 2f, h * 0.50f - arcSize / 2f),
+            size = Size(arcSize, arcSize),
+            style = Stroke(width = w * 0.07f, cap = StrokeCap.Round),
         )
         drawCircle(
             color = tint,
             radius = w * 0.075f,
-            center = Offset(w * 0.50f, h * 0.52f),
+            center = Offset(w * 0.50f, h * 0.50f),
         )
     }
 }

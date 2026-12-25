@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,15 +46,19 @@ import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.ProtectionHealth
 
 @Composable
 fun OnboardingScreen(
     selectedGoal: FocusGoal,
+    selectedLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     allowedCount: Int,
     protectionHealth: ProtectionHealth,
     resumeRefreshTick: Int,
@@ -67,7 +72,8 @@ fun OnboardingScreen(
     val strings = FocusTheme.strings
     val ob = strings.onboarding
     val c = strings.common
-    var page by remember { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var notifPromptCount by rememberSaveable { mutableIntStateOf(0) }
     val totalPages = 6
 
     LaunchedEffect(resumeRefreshTick) {
@@ -94,6 +100,7 @@ fun OnboardingScreen(
     }
 
     val motionMs = if (FocusTheme.animationsEnabled) 200 else 0
+    pageTourId?.let { AutoStartTourEffect(it, delayMs = 360L) }
 
     Scaffold(
         containerColor = FocusTheme.palette.background,
@@ -188,14 +195,15 @@ fun OnboardingScreen(
             label = "onboardingPage",
         ) { currentPage ->
             when (currentPage) {
-                0 -> WelcomePage()
+                0 -> WelcomePage(selectedLanguage = selectedLanguage, onSelectLanguage = onSelectLanguage)
                 1 -> FocusGoalPage(selectedGoal = selectedGoal, onSelectGoal = onSelectGoal)
                 2 -> EssentialAppsPage(allowedCount = allowedCount, onOpenPicker = onOpenEssentialAppsPicker)
                 3 -> HowProtectionWorksPage()
                 4 -> PermissionSetupPage(
                     health = protectionHealth,
                     onRequestNotifications = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && notifPromptCount < 2) {
+                            notifPromptCount += 1
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             PermissionManager.openNotificationSettings(context)
@@ -205,6 +213,7 @@ fun OnboardingScreen(
                     onOpenOverlay = { PermissionManager.openOverlaySettings(context) },
                     onOpenUsageAccess = { PermissionManager.openUsageAccessSettings(context) },
                     onOpenExactAlarm = { PermissionManager.openExactAlarmSettings(context) },
+                    onOpenBatteryOptimization = { PermissionManager.openBatteryOptimizationSettings(context) },
                 )
                 else -> ReadyPage(
                     selectedGoal = selectedGoal,

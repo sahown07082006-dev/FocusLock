@@ -229,7 +229,7 @@ fun FocusLockRoot(
                 !container.sessionCoordinator.isSessionActive() &&
                 tourController.activeTour == null
             ) {
-                tourController.startTour(TourId.INTRO)
+                // Per-screen first-visit auto-tours now replace the blocking intro popup
             }
         }
     }
@@ -241,7 +241,10 @@ fun FocusLockRoot(
     ) {
         val motionEnabled = FocusTheme.animationsEnabled
         val rootStrings = FocusTheme.strings
-        SideEffect { tourController.isBangla = rootStrings.isBangla }
+        SideEffect {
+            tourController.isBangla = rootStrings.isBangla
+            tourController.autoToursEnabled = prefs.autoToursEnabled
+        }
         CompositionLocalProvider(LocalTourController provides tourController) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
@@ -282,6 +285,10 @@ fun FocusLockRoot(
                     !prefs.onboardingCompleted -> {
                         OnboardingScreen(
                             selectedGoal = prefs.focusGoal,
+                            selectedLanguage = prefs.language,
+                            onSelectLanguage = { lang ->
+                                container.preferencesStore.update { it.copy(language = lang) }
+                            },
                             allowedCount = prefs.allowedPackages.size,
                             protectionHealth = health,
                             resumeRefreshTick = resumeTick,
@@ -565,6 +572,7 @@ fun FocusLockRoot(
                                         onDeleteAllData = {
                                             container.backupManager.wipeAllLocalData(uninstallLocked = lockState.uninstallLocked)
                                         },
+                                        onResetTours = { container.guidanceStore.resetAllTours() },
                                         onRestartOnboarding = {
                                             container.preferencesStore.update { it.copy(onboardingCompleted = false) }
                                         },

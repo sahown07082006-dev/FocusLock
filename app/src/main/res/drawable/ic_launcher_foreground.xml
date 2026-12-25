@@ -5,25 +5,25 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer geometric focus arc (top-right aperture) -->
+    <!-- Unified FocusLock Shield -->
     <path
-        android:pathData="M71.7,36.3 A25,25 0 1,1 54,29"
-        android:fillColor="#00000000"
-        android:strokeWidth="5.0"
+        android:pathData="M54,26 L76,35.5 L76,51 C76,65.5 66.5,75.5 54,82 C41.5,75.5 32,65.5 32,51 L32,35.5 Z"
+        android:fillColor="#FF1B2B22"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
-        android:strokeColor="#FFF4F5F7" />
+        android:strokeLineJoin="round"
+        android:strokeColor="#FFA5D6AE" />
 
-    <!-- Inner symmetric counter-arc (bottom-left aperture) -->
+    <!-- Symmetric top-aperture focus timer arc -->
     <path
-        android:pathData="M43.75,64.25 A14.5,14.5 0 1,1 54,68.5"
+        android:pathData="M60.88,42.17 A12,12 0 1,1 47.12,42.17"
         android:fillColor="#00000000"
-        android:strokeWidth="3.2"
+        android:strokeWidth="3.8"
         android:strokeLineCap="round"
-        android:strokeAlpha="0.58"
-        android:strokeColor="#FFF4F5F7" />
+        android:strokeColor="#FFF0F5F0" />
 
-    <!-- Calm locked focus core -->
+    <!-- Locked focus core -->
     <path
-        android:fillColor="#FFF4F5F7"
-        android:pathData="M54,48.8 A5.2,5.2 0 1,1 53.99,48.8 Z" />
+        android:fillColor="#FFA5D6AE"
+        android:pathData="M54,48 A4,4 0 1,1 53.99,48 Z" />
 </vector>

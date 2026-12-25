@@ -35,6 +35,7 @@ import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
@@ -50,6 +51,7 @@ fun ProgressScreen(
     showTitle: Boolean = true,
 ) {
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.PROGRESS)
     val strings = FocusTheme.strings
     val ins = strings.insights
     val t = strings.time

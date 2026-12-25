@@ -61,10 +61,12 @@ import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.core.update.ReleaseUpdateInfo
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
 import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
 import com.shawon.focuslock.domain.model.ProtectionHealth
@@ -97,12 +99,16 @@ fun HomeScreen(
     onDismissRecovered: () -> Unit,
     onEditEssentials: () -> Unit,
     onOpenSettings: () -> Unit,
+    availableUpdate: ReleaseUpdateInfo? = null,
+    onOpenUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     onOpenProtectionHealth: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val animationsEnabled = FocusTheme.animationsEnabled
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.HOME)
     val strings = FocusTheme.strings
     val h = strings.home
     val c = strings.common
@@ -246,6 +252,58 @@ fun HomeScreen(
                     modifier = Modifier.tourTarget(tour, "home_protection_pill"),
                 )
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.HOME) })
+            }
+        }
+
+        if (availableUpdate != null) {
+            Spacer(Modifier.height(FocusSpacing.md))
+            FocusCard(
+                padding = 12.dp,
+                containerColor = FocusTheme.palette.accentSoft,
+                strokeColor = FocusTheme.palette.accent.copy(alpha = 0.45f),
+                onClick = onOpenUpdate,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Refresh,
+                        contentDescription = null,
+                        tint = FocusTheme.palette.accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (strings.isBangla) "নতুন আপডেট: v${availableUpdate.latestVersion}" else "Update available: v${availableUpdate.latestVersion}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = FocusTheme.palette.textPrimary,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = if (strings.isBangla) "নতুন কী আছে দেখতে ও আপডেট করতে ট্যাপ করুন" else "Tap to see what's new & update",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismissUpdate),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = strings.common.close,
+                            tint = FocusTheme.palette.textMuted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
 

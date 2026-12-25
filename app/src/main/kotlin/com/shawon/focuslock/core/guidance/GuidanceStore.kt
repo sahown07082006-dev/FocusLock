@@ -23,6 +23,15 @@ class GuidanceStore(context: Context) {
         return !s.introTourCompleted && !s.introTourDismissed
     }
 
+    fun shouldAutoShowTour(tourId: TourId): Boolean {
+        val s = _state.value
+        return tourId.storageKey !in s.completedTours && tourId.storageKey !in s.dismissedTours
+    }
+
+    fun resetAllTours() {
+        update { GuidanceState() }
+    }
+
     fun isTourCompleted(tourId: TourId): Boolean =
         tourId.storageKey in _state.value.completedTours
 

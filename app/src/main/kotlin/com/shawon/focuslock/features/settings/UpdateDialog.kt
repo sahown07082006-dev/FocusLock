@@ -56,6 +56,7 @@ private sealed interface UpdateDialogState {
 @Composable
 fun InAppUpdateDialog(
     releasesFallbackUrl: String,
+    preloadedInfo: ReleaseUpdateInfo? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -63,10 +64,11 @@ fun InAppUpdateDialog(
     val isBn = FocusTheme.strings.isBangla
     val c = FocusTheme.strings.common
 
-    var state by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Checking) }
+    var state by remember(preloadedInfo) { mutableStateOf<UpdateDialogState>(if (preloadedInfo != null) UpdateDialogState.Available(preloadedInfo) else UpdateDialogState.Checking) }
     var retryTick by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(retryTick) {
+    LaunchedEffect(retryTick, preloadedInfo) {
+        if (retryTick == 0L && preloadedInfo != null) return@LaunchedEffect
         state = UpdateDialogState.Checking
         state = when (val res = AppUpdater.checkLatestRelease(context)) {
             is UpdateCheckResult.Available -> UpdateDialogState.Available(res.info)

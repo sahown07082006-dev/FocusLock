@@ -44,6 +44,7 @@ import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.FocusTopBar
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onExportBackupJson: () -> String,
     onImportBackupJson: (String) -> Result<String>,
     onDeleteAllData: () -> Unit,
+    onResetTours: () -> Unit = {},
     onRestartOnboarding: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -122,6 +124,7 @@ fun SettingsScreen(
         label = "settingsPage",
     ) { page ->
         if (page != null) {
+            AutoStartTourEffect(page.tourId)
             Column(modifier = Modifier.fillMaxSize()) {
                 FocusTopBar(
                     title = page.localizedTitle(st),
@@ -168,6 +171,7 @@ fun SettingsScreen(
                         SettingsPage.APPEARANCE -> AppearanceSettingsPage(
                             prefs = prefs,
                             onUpdatePrefs = onUpdatePrefs,
+                            onResetTours = onResetTours,
                         )
                         SettingsPage.PRIVACY_DATA -> PrivacyDataSettingsPage(
                             backupStatus = backupStatus,
@@ -196,6 +200,7 @@ fun SettingsScreen(
                 }
             }
         } else {
+            AutoStartTourEffect(TourId.SETTINGS)
             Column(
                 modifier = Modifier
                     .fillMaxSize()

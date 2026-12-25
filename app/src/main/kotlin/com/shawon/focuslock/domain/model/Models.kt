@@ -90,6 +90,8 @@ data class ProtectionHealth(
     val notificationsGranted: Boolean = false,
     val exactAlarmGranted: Boolean = false,
     val serviceRunning: Boolean = false,
+    val deviceAdminActive: Boolean = false,
+    val batteryOptimizedIgnored: Boolean = false,
     val headline: String = "Checking protection...",
     val detail: String = "Verifying permissions and service state.",
 )
@@ -148,7 +150,7 @@ data class Routine(
     val lockedUntilWallMs: Long? = null,
 ) {
     fun isLocked(nowWallMs: Long = System.currentTimeMillis()): Boolean =
-        false // TEMP_UNLOCK
+        (lockedUntilWallMs ?: 0L) > nowWallMs
 
     fun lockRemainingMillis(nowWallMs: Long = System.currentTimeMillis()): Long =
         ((lockedUntilWallMs ?: 0L) - nowWallMs).coerceAtLeast(0L)
@@ -205,6 +207,10 @@ data class UserPreferences(
     val exitCooldownSeconds: Int = 15,
     val routineMissedPolicy: RoutineMissedPolicy = RoutineMissedPolicy.SKIP,
     val routineConflictPolicy: RoutineConflictPolicy = RoutineConflictPolicy.KEEP_CURRENT_SESSION,
+    val autoToursEnabled: Boolean = true,
+    val autoUpdateCheckEnabled: Boolean = true,
+    val lastUpdateCheckMs: Long = 0L,
+    val dismissedUpdateVersion: String? = null,
 )
 
 data class ActiveSessionSnapshot(

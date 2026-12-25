@@ -52,6 +52,7 @@ import com.shawon.focuslock.core.designsystem.FocusTopBar
 import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
@@ -76,7 +77,7 @@ data class RoutineEditorDraft(
     val lockedUntilWallMs: Long? = null,
 ) {
     fun isLocked(nowWallMs: Long = System.currentTimeMillis()): Boolean =
-        false // TEMP_UNLOCK
+        (lockedUntilWallMs ?: 0L) > nowWallMs
 
     fun toRoutine(): Routine = Routine(
         id = id,
@@ -120,6 +121,7 @@ fun RoutineEditorScreen(
     onBack: () -> Unit,
 ) {
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.ROUTINE_EDITOR)
     val strings = FocusTheme.strings
     val rt = strings.routines
     val c = strings.common

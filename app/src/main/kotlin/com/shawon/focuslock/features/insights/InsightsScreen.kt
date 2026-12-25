@@ -36,6 +36,7 @@ import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.SectionHeader
 import com.shawon.focuslock.core.guidance.HelpIconButton
+import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
@@ -52,6 +53,7 @@ fun InsightsScreen(
     recentSessions: List<SessionRecord>,
 ) {
     val tour = LocalTourController.current
+    AutoStartTourEffect(TourId.INSIGHTS)
     val strings = FocusTheme.strings
     val ins = strings.insights
     var rangeIndex by rememberSaveable { mutableIntStateOf(0) }

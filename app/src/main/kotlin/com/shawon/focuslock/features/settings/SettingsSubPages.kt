@@ -712,9 +712,12 @@ fun RoutinesSettingsPage(
 fun AppearanceSettingsPage(
     prefs: UserPreferences,
     onUpdatePrefs: ((UserPreferences) -> UserPreferences) -> Unit,
+    onResetTours: () -> Unit = {},
 ) {
     val tour = LocalTourController.current
-    val st = FocusTheme.strings.settings
+    val strings = FocusTheme.strings
+    val st = strings.settings
+    var toursResetDone by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
         Column(
             modifier = Modifier.fillMaxWidth().tourTarget(tour, "appearance_language_group"),
@@ -789,6 +792,35 @@ fun AppearanceSettingsPage(
             ) { checked ->
                 onUpdatePrefs { it.copy(animationsEnabled = checked) }
             }
+        }
+        FocusCard(padding = 0.dp) {
+            SettingsToggleRow(
+                label = if (strings.isBangla) "স্ক্রিনে স্বয়ংক্রিয় গাইড" else "Auto-show screen guides",
+                checked = prefs.autoToursEnabled,
+            ) { checked ->
+                onUpdatePrefs { it.copy(autoToursEnabled = checked) }
+            }
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            FocusListRow(
+                title = if (strings.isBangla) "সব গাইড আবার চালু করুন" else "Reset screen guides",
+                icon = AppIcons.Refresh,
+                onClick = {
+                    onResetTours()
+                    toursResetDone = true
+                },
+                trailing = if (toursResetDone) {
+                    {
+                        StatusPill(
+                            label = if (strings.isBangla) "রিসেট হয়েছে" else "Reset",
+                            tint = FocusTheme.palette.success,
+                            background = FocusTheme.palette.successSoft,
+                            icon = AppIcons.Check,
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
         }
     }
 }

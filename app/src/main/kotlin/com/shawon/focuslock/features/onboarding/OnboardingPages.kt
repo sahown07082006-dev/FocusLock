@@ -34,6 +34,7 @@ import com.shawon.focuslock.core.designsystem.FocusDivider
 import com.shawon.focuslock.core.designsystem.FocusListRow
 import com.shawon.focuslock.core.designsystem.FocusLockBrandMark
 import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.FocusSegmentedControl
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.StatusPill
@@ -41,12 +42,17 @@ import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.i18n.OnboardingStrings
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.ProtectionHealth
 
 @Composable
-fun WelcomePage() {
-    val ob = FocusTheme.strings.onboarding
+fun WelcomePage(
+    selectedLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+) {
+    val strings = FocusTheme.strings
+    val ob = strings.onboarding
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -80,6 +86,21 @@ fun WelcomePage() {
             style = MaterialTheme.typography.bodyLarge,
             color = FocusTheme.palette.textSecondary,
             textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(28.dp))
+        Text(
+            text = "ভাষা / Language",
+            style = MaterialTheme.typography.labelMedium,
+            color = FocusTheme.palette.textMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        FocusSegmentedControl(
+            options = listOf("বাংলা", "English"),
+            selectedIndex = if (strings.isBangla) 0 else 1,
+            onSelected = { idx ->
+                onSelectLanguage(if (idx == 0) AppLanguage.BANGLA else AppLanguage.ENGLISH)
+            },
+            modifier = Modifier.fillMaxWidth(0.76f),
         )
     }
 }

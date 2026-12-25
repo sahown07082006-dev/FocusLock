@@ -3,7 +3,10 @@ package com.shawon.focuslock.core.guidance
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -16,6 +19,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.delay
 
 @Stable
 @OptIn(ExperimentalFoundationApi::class)
@@ -44,6 +48,10 @@ class TourController(
         private set
 
     var isBangla: Boolean = false
+    var autoToursEnabled by mutableStateOf(true)
+
+    fun shouldAutoShow(tourId: TourId): Boolean = guidanceStore.shouldAutoShowTour(tourId)
+    fun guidanceStateFlow() = guidanceStore.state
 
     // Plain non-observable maps: zero Compose snapshot writes when tour is closed
     private val targetBounds = HashMap<String, Rect>()
@@ -226,5 +234,29 @@ fun Modifier.tourTarget(
                     controller.registerBounds(targetId, coords.boundsInRoot())
                 }
             }
+    }
+}
+
+@Composable
+fun AutoStartTourEffect(
+    tourId: TourId,
+    enabled: Boolean = true,
+    delayMs: Long = 320L,
+) {
+    val controller = LocalTourController.current ?: return
+    val guidanceState by controller.guidanceStateFlow().collectAsState()
+    LaunchedEffect(tourId, enabled, controller.autoToursEnabled, guidanceState.completedTours, guidanceState.dismissedTours) {
+        if (!enabled || !controller.autoToursEnabled) return@LaunchedEffect
+        if (!controller.shouldAutoShow(tourId)) return@LaunchedEffect
+        delay(delayMs)
+        if (controller.autoToursEnabled &&
+            controller.activeTour == null &&
+            controller.helpSheetTour == null &&
+            controller.learnDialogTour == null &&
+            controller.activeExplanation == null &&
+            controller.shouldAutoShow(tourId)
+        ) {
+            controller.startTour(tourId)
+        }
     }
 }

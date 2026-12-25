@@ -1,6 +1,7 @@
 package com.shawon.focuslock.session
 
 import android.content.Context
+import com.shawon.focuslock.admin.DeviceAdminHelper
 import com.shawon.focuslock.blocking.FocusAccessibilityService
 import com.shawon.focuslock.core.i18n.ProtectionStrings
 import com.shawon.focuslock.core.i18n.ProtectionStringsEn
@@ -31,6 +32,8 @@ class ProtectionStatusManager(
         val notificationsGranted = PermissionManager.isNotificationGranted(context)
         val exactAlarmGranted = PermissionManager.isExactAlarmGranted(context)
         val serviceRunning = FocusForegroundService.isRunning.value
+        val deviceAdminActive = DeviceAdminHelper.isAdminActive(context)
+        val batteryIgnored = PermissionManager.isIgnoringBatteryOptimizations(context)
         val sessionActive = isSessionActive()
         val needsRecovery = isRecoveryRequired()
         val stealthMode = isStealthModeEnabled()
@@ -98,6 +101,8 @@ class ProtectionStatusManager(
             notificationsGranted = notificationsGranted,
             exactAlarmGranted = exactAlarmGranted,
             serviceRunning = serviceRunning,
+            deviceAdminActive = deviceAdminActive,
+            batteryOptimizedIgnored = batteryIgnored,
             headline = headline,
             detail = detail,
         )
