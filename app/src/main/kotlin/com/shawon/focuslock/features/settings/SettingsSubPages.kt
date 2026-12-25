@@ -55,6 +55,7 @@ import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
 import com.shawon.focuslock.domain.model.AppLanguage
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.ThemeMode
 import com.shawon.focuslock.domain.model.UserPreferences
 import com.shawon.focuslock.session.CommitmentLockState
@@ -110,6 +111,7 @@ fun ProtectionSettingsPage(
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
         FocusCard(
             padding = FocusSpacing.lg,
+            hero = true,
             modifier = Modifier.tourTarget(tour, "prot_health_card"),
         ) {
             Row(
@@ -145,6 +147,7 @@ fun ProtectionSettingsPage(
 
         FocusCard(
             padding = FocusSpacing.lg,
+            accentEdgeColor = if (uninstallLocked) FocusTheme.palette.accent else null,
             modifier = Modifier.tourTarget(tour, "prot_uninstall_lock"),
         ) {
             Row(
@@ -441,6 +444,7 @@ fun StrictModeSettingsPage(
                 padding = 12.dp,
                 containerColor = FocusTheme.palette.accentSoft,
                 strokeColor = FocusTheme.palette.accent.copy(alpha = 0.35f),
+                accentEdgeColor = FocusTheme.palette.accent,
                 modifier = Modifier.tourTarget(tour, "strict_lock_banner"),
             ) {
                 Row(
@@ -585,10 +589,29 @@ fun FocusSettingsPage(
     val strings = FocusTheme.strings
     val st = strings.settings
     val essentialLocked = lockState.isEssentialExpansionLocked
+    val isBlocklist = prefs.blockingMode == BlockingMode.BLOCKLIST
+    val activeSetCount = if (isBlocklist) prefs.blockedPackages.size else prefs.allowedPackages.size
 
-    FocusCard(padding = 0.dp) {
+    Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
+        FocusSegmentedControl(
+            options = listOf(
+                if (strings.isBangla) "অনুমোদিত" else "Allowlist",
+                if (strings.isBangla) "ব্লক তালিকা" else "Blocklist",
+            ),
+            selectedIndex = if (isBlocklist) 1 else 0,
+            onSelected = { idx ->
+                if (!essentialLocked) {
+                    onUpdatePrefs { it.copy(blockingMode = if (idx == 1) BlockingMode.BLOCKLIST else BlockingMode.ALLOWLIST) }
+                }
+            },
+        )
+        FocusCard(padding = 0.dp) {
         FocusListRow(
-            title = st.essentialApps,
+            title = if (isBlocklist) {
+                if (strings.isBangla) "ব্লক করা অ্যাপ" else "Blocked apps"
+            } else {
+                st.essentialApps
+            },
             icon = AppIcons.Grid,
             onClick = onEditEssentials,
             modifier = Modifier.tourTarget(tour, "focus_row_essentials"),
@@ -600,14 +623,14 @@ fun FocusSettingsPage(
                     )
                     if (essentialLocked) {
                         StatusPill(
-                            label = "${prefs.allowedPackages.size} • ${strings.common.locked}",
+                            label = "$activeSetCount • ${strings.common.locked}",
                             tint = FocusTheme.palette.accent,
                             background = FocusTheme.palette.accentSoft,
                             icon = AppIcons.Lock,
                         )
                     } else {
                         Text(
-                            text = "${prefs.allowedPackages.size}",
+                            text = "$activeSetCount",
                             style = MaterialTheme.typography.labelLarge,
                             color = FocusTheme.palette.textSecondary,
                         )
@@ -653,6 +676,14 @@ fun FocusSettingsPage(
                     }
                 },
             )
+        }
+        FocusDivider(horizontalPadding = FocusSpacing.lg)
+        SettingsToggleRow(
+            label = if (strings.isBangla) "সেশন শেষের শব্দ" else "Completion chime",
+            checked = prefs.soundEnabled,
+        ) { checked ->
+            onUpdatePrefs { it.copy(soundEnabled = checked) }
+        }
         }
     }
 }
@@ -831,6 +862,8 @@ fun PrivacyDataSettingsPage(
     dataLocked: Boolean = false,
     onCopyBackup: () -> Unit,
     onOpenRestore: () -> Unit,
+    onSaveBackupFile: (() -> Unit)? = null,
+    onLoadBackupFile: (() -> Unit)? = null,
     onRestartOnboarding: () -> Unit,
     onOpenDeleteConfirm: () -> Unit,
 ) {
@@ -882,6 +915,33 @@ fun PrivacyDataSettingsPage(
                 },
             )
             FocusDivider(horizontalPadding = FocusSpacing.lg)
+            if (onSaveBackupFile != null && onLoadBackupFile != null) {
+                val isBn = FocusTheme.strings.isBangla
+                FocusListRow(
+                    title = if (isBn) "ফাইলে ব্যাকআপ সেভ (.json)" else "Save backup file (.json)",
+                    onClick = onSaveBackupFile,
+                    trailing = {
+                        Icon(
+                            imageVector = AppIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.textMuted,
+                        )
+                    },
+                )
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                FocusListRow(
+                    title = if (isBn) "ফাইল থেকে রিস্টোর (.json)" else "Restore from file (.json)",
+                    onClick = onLoadBackupFile,
+                    trailing = {
+                        Icon(
+                            imageVector = AppIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.textMuted,
+                        )
+                    },
+                )
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+            }
             FocusListRow(
                 title = st.reviewOnboarding,
                 onClick = onRestartOnboarding,
@@ -924,7 +984,11 @@ fun PrivacyDataSettingsPage(
 }
 
 @Composable
-fun AboutSettingsPage() {
+fun AboutSettingsPage(
+    prefs: UserPreferences? = null,
+    resumeRefreshTick: Int = 0,
+    onUpdatePrefs: (((UserPreferences) -> UserPreferences) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val tour = LocalTourController.current
     val strings = FocusTheme.strings
@@ -960,6 +1024,15 @@ fun AboutSettingsPage() {
             padding = 0.dp,
             modifier = Modifier.tourTarget(tour, "about_actions_card"),
         ) {
+            if (prefs != null && onUpdatePrefs != null) {
+                SettingsToggleRow(
+                    label = if (strings.isBangla) "স্বয়ংক্রিয়ভাবে আপডেট যাচাই" else "Auto-check for updates",
+                    checked = prefs.autoUpdateCheckEnabled,
+                ) { checked ->
+                    onUpdatePrefs { it.copy(autoUpdateCheckEnabled = checked) }
+                }
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+            }
             FocusListRow(
                 title = st.checkForUpdates,
                 icon = AppIcons.Refresh,
@@ -997,6 +1070,7 @@ fun AboutSettingsPage() {
     if (showUpdateDialog) {
         InAppUpdateDialog(
             releasesFallbackUrl = GITHUB_RELEASES_URL,
+            resumeRefreshTick = resumeRefreshTick,
             onDismiss = { showUpdateDialog = false },
         )
     }

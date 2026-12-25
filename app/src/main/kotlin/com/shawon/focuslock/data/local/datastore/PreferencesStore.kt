@@ -8,6 +8,7 @@ import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.RoutineConflictPolicy
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
 import com.shawon.focuslock.domain.model.AppLanguage
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.ThemeMode
 import com.shawon.focuslock.domain.model.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +113,8 @@ class PreferencesStore(context: Context) {
             put("onboardingCompleted", p.onboardingCompleted)
             put("focusGoal", p.focusGoal.name)
             put("allowedPackages", AppJson.encodeStringSet(p.allowedPackages))
+            put("blockedPackages", AppJson.encodeStringSet(p.blockedPackages))
+            put("blockingMode", p.blockingMode.name)
             put("parachuteTokens", p.parachuteTokens)
             put("maxParachuteTokens", p.maxParachuteTokens)
             put("usageFallbackEnabled", p.usageFallbackEnabled)
@@ -136,7 +139,7 @@ class PreferencesStore(context: Context) {
                 language = AppLanguage.safeValueOf(obj.optString("language", prev.language.name)),
                 hapticsEnabled = obj.optBoolean("hapticsEnabled", prev.hapticsEnabled),
                 animationsEnabled = obj.optBoolean("animationsEnabled", prev.animationsEnabled),
-                defaultDurationMinutes = obj.optInt("defaultDurationMinutes", prev.defaultDurationMinutes).coerceIn(1, 240),
+                defaultDurationMinutes = obj.optInt("defaultDurationMinutes", prev.defaultDurationMinutes).coerceIn(1, 720),
                 dailyGoalMinutes = obj.optInt("dailyGoalMinutes", prev.dailyGoalMinutes).coerceIn(5, 720),
                 qualifyingMinutesPerDay = obj.optInt("qualifyingMinutesPerDay", prev.qualifyingMinutesPerDay).coerceIn(1, 180),
                 extensionMinutes = obj.optInt("extensionMinutes", prev.extensionMinutes).coerceIn(1, 60),
@@ -145,6 +148,8 @@ class PreferencesStore(context: Context) {
                 onboardingCompleted = obj.optBoolean("onboardingCompleted", prev.onboardingCompleted),
                 focusGoal = FocusGoal.safeValueOf(obj.optString("focusGoal", prev.focusGoal.name)),
                 allowedPackages = AppJson.decodeStringSet(obj.optString("allowedPackages", null)),
+                blockedPackages = AppJson.decodeStringSet(obj.optString("blockedPackages", null)),
+                blockingMode = BlockingMode.safeValueOf(obj.optString("blockingMode", prev.blockingMode.name)),
                 parachuteTokens = obj.optInt("parachuteTokens", prev.parachuteTokens).coerceIn(0, 10),
                 maxParachuteTokens = obj.optInt("maxParachuteTokens", prev.maxParachuteTokens).coerceIn(1, 10),
                 usageFallbackEnabled = obj.optBoolean("usageFallbackEnabled", prev.usageFallbackEnabled),
@@ -178,6 +183,8 @@ class PreferencesStore(context: Context) {
             onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
             focusGoal = FocusGoal.safeValueOf(prefs.getString(KEY_FOCUS_GOAL, FocusGoal.WORK.name)),
             allowedPackages = AppJson.decodeStringSet(prefs.getString(KEY_ALLOWED_PACKAGES, null)),
+            blockedPackages = AppJson.decodeStringSet(prefs.getString(KEY_BLOCKED_PACKAGES, null)),
+            blockingMode = BlockingMode.safeValueOf(prefs.getString(KEY_BLOCKING_MODE, BlockingMode.ALLOWLIST.name)),
             parachuteTokens = prefs.getInt(KEY_PARACHUTE_TOKENS, 3).coerceIn(0, 10),
             maxParachuteTokens = prefs.getInt(KEY_MAX_PARACHUTE_TOKENS, 3).coerceIn(1, 10),
             lastParachuteRefillDayKey = prefs.getString(KEY_PARACHUTE_REFILL_DAY, null),
@@ -217,6 +224,8 @@ class PreferencesStore(context: Context) {
             .putBoolean(KEY_ONBOARDING_DONE, p.onboardingCompleted)
             .putString(KEY_FOCUS_GOAL, p.focusGoal.name)
             .putString(KEY_ALLOWED_PACKAGES, AppJson.encodeStringSet(p.allowedPackages))
+            .putString(KEY_BLOCKED_PACKAGES, AppJson.encodeStringSet(p.blockedPackages))
+            .putString(KEY_BLOCKING_MODE, p.blockingMode.name)
             .putInt(KEY_PARACHUTE_TOKENS, p.parachuteTokens)
             .putInt(KEY_MAX_PARACHUTE_TOKENS, p.maxParachuteTokens)
             .putBoolean(KEY_USAGE_FALLBACK, p.usageFallbackEnabled)
@@ -261,6 +270,8 @@ class PreferencesStore(context: Context) {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_FOCUS_GOAL = "focus_goal"
         private const val KEY_ALLOWED_PACKAGES = "allowed_packages_json"
+        private const val KEY_BLOCKED_PACKAGES = "blocked_packages_json"
+        private const val KEY_BLOCKING_MODE = "blocking_mode"
         private const val KEY_PARACHUTE_TOKENS = "parachute_tokens"
         private const val KEY_MAX_PARACHUTE_TOKENS = "max_parachute_tokens"
         private const val KEY_PARACHUTE_REFILL_DAY = "parachute_refill_day"

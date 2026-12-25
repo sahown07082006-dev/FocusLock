@@ -34,6 +34,7 @@ import com.shawon.focuslock.core.designsystem.FocusProgressRing
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
+import com.shawon.focuslock.core.designsystem.focusEnter
 import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
@@ -108,8 +109,10 @@ fun ProgressScreen(
                 modifier = Modifier
                     .weight(0.95f)
                     .fillMaxHeight()
-                    .tourTarget(tour, "progress_streak"),
+                    .tourTarget(tour, "progress_streak")
+                    .focusEnter(0),
                 padding = 16.dp,
+                hero = true,
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -150,7 +153,7 @@ fun ProgressScreen(
                 modifier = Modifier
                     .weight(1.05f)
                     .fillMaxHeight()
-                    .tourTarget(tour, "progress_daily_goal"),
+                    .tourTarget(tour, "progress_daily_goal").focusEnter(1),
                 verticalArrangement = Arrangement.spacedBy(FocusSpacing.md),
             ) {
                 FocusCard(
@@ -219,7 +222,7 @@ fun ProgressScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .tourTarget(tour, "progress_longest_parachute"),
+                .tourTarget(tour, "progress_longest_parachute").focusEnter(2),
             horizontalArrangement = Arrangement.spacedBy(FocusSpacing.md),
         ) {
             InsightsMetricTile(
@@ -236,7 +239,8 @@ fun ProgressScreen(
 
         FocusCard(
             padding = FocusSpacing.lg,
-            modifier = Modifier.tourTarget(tour, "progress_tower"),
+            hero = true,
+            modifier = Modifier.tourTarget(tour, "progress_tower").focusEnter(3),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

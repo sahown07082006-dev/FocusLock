@@ -8,6 +8,7 @@ import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.data.local.datastore.PreferencesStore
 import com.shawon.focuslock.data.repository.RoutineRepository
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.Routine
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
 import com.shawon.focuslock.scheduler.alarms.RoutineAlarmReceiver
@@ -102,15 +103,17 @@ class RoutineSchedulerEngine(
 
         if (sessionCoordinator.isSessionActive()) return
 
-        val allowed = if (routine.allowedPackages.isNotEmpty()) {
-            routine.allowedPackages
+        val fallback = if (routine.blockingMode == BlockingMode.BLOCKLIST) {
+            preferencesStore.current().blockedPackages
         } else {
             preferencesStore.current().allowedPackages
         }
+        val targetPkgs = if (routine.allowedPackages.isNotEmpty()) routine.allowedPackages else fallback
         sessionCoordinator.startSession(
             durationMinutes = routine.durationMinutes,
-            allowedPackagesOverride = allowed,
+            allowedPackagesOverride = targetPkgs,
             routineId = routine.id,
+            blockingModeOverride = routine.blockingMode,
         )
     }
 
@@ -122,15 +125,17 @@ class RoutineSchedulerEngine(
             val window = findActiveWindowNow(routineRepository.routines.value, nowMillis)
             if (window != null && window.routine.lastTriggeredDayKey != window.startDayKey) {
                 routineRepository.markTriggered(window.routine.id, window.startDayKey)
-                val allowed = if (window.routine.allowedPackages.isNotEmpty()) {
-                    window.routine.allowedPackages
+                val fallback = if (window.routine.blockingMode == BlockingMode.BLOCKLIST) {
+                    preferencesStore.current().blockedPackages
                 } else {
                     preferencesStore.current().allowedPackages
                 }
+                val targetPkgs = if (window.routine.allowedPackages.isNotEmpty()) window.routine.allowedPackages else fallback
                 sessionCoordinator.startSession(
                     durationMinutes = window.remainingMinutes,
-                    allowedPackagesOverride = allowed,
+                    allowedPackagesOverride = targetPkgs,
                     routineId = window.routine.id,
+                    blockingModeOverride = window.routine.blockingMode,
                 )
             }
         }
@@ -180,6 +185,7 @@ class RoutineSchedulerEngine(
 
             for (routine in routines) {
                 if (!routine.enabled || startIso !in routine.repeatDays) continue
+                if (routine.lastTriggeredDayKey == startDayKey) continue
                 val startCal = (refCal.clone() as Calendar).apply {
                     set(Calendar.HOUR_OF_DAY, routine.startHour.coerceIn(0, 23))
                     set(Calendar.MINUTE, routine.startMinute.coerceIn(0, 59))

@@ -168,6 +168,7 @@ object AppUpdater {
         try {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
+            val tempFile = File(dir, "focuslock-update.apk.tmp")
             val outFile = File(dir, "focuslock-update.apk")
 
             val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -176,31 +177,45 @@ object AppUpdater {
                 readTimeout = 30_000
                 setRequestProperty("User-Agent", USER_AGENT)
             }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                return@withContext Result.failure(IllegalStateException("HTTP $code"))
-            }
-            val total = conn.contentLengthLong
-            conn.inputStream.use { input ->
-                outFile.outputStream().use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    var downloaded = 0L
-                    var lastNotify = 0L
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastNotify > 120L || (total > 0 && downloaded >= total)) {
-                            lastNotify = now
-                            withContext(Dispatchers.Main) { onProgress(downloaded, total) }
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    return@withContext Result.failure(IllegalStateException("HTTP $code"))
+                }
+                val total = conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    tempFile.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        var lastNotify = 0L
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastNotify > 120L || (total > 0 && downloaded >= total)) {
+                                lastNotify = now
+                                withContext(Dispatchers.Main) { onProgress(downloaded, total) }
+                            }
                         }
                     }
                 }
+                if (tempFile.length() <= 0L) {
+                    tempFile.delete()
+                    return@withContext Result.failure(IllegalStateException("Empty download"))
+                }
+                if (!tempFile.renameTo(outFile)) {
+                    tempFile.copyTo(outFile, overwrite = true)
+                    tempFile.delete()
+                }
+                Result.success(outFile)
+            } catch (e: Exception) {
+                tempFile.delete()
+                throw e
+            } finally {
+                conn.disconnect()
             }
-            conn.disconnect()
-            Result.success(outFile)
         } catch (e: Exception) {
             Result.failure(e)
         }

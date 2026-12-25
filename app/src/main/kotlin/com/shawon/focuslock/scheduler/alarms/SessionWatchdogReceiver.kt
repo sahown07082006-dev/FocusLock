@@ -8,6 +8,7 @@ import com.shawon.focuslock.blocking.FocusAccessibilityService
 import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.services.FocusForegroundService
+import com.shawon.focuslock.session.PomodoroManager
 import com.shawon.focuslock.session.SessionWatchdog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,7 @@ import kotlinx.coroutines.launch
 class SessionWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != ACTION_WATCHDOG_CHECK && action != ACTION_SESSION_EXPIRED) return
+        if (action != ACTION_WATCHDOG_CHECK && action != ACTION_SESSION_EXPIRED && action != ACTION_POMODORO_NEXT_CYCLE) return
         val app = context.applicationContext as? FocusLockApp ?: return
 
         val pendingResult = goAsync()
@@ -25,6 +26,19 @@ class SessionWatchdogReceiver : BroadcastReceiver() {
             try {
                 val container = app.container
                 container.sessionCoordinator.awaitInitialRecovery()
+
+                if (action == ACTION_POMODORO_NEXT_CYCLE) {
+                    if (!container.sessionCoordinator.isSessionActive()) {
+                        val next = PomodoroManager.advanceFromBreak(context)
+                        if (next != null) {
+                            container.sessionCoordinator.startSession(
+                                durationMinutes = next.focusMinutes,
+                                intention = "Pomodoro ${next.currentCycle}/${next.totalCycles}",
+                            )
+                        }
+                    }
+                    return@launch
+                }
 
                 if (action == ACTION_SESSION_EXPIRED) {
                     val finishedNow = container.sessionCoordinator.checkExpiryNow()
@@ -83,5 +97,6 @@ class SessionWatchdogReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_WATCHDOG_CHECK = "com.shawon.focuslock.ACTION_WATCHDOG_CHECK"
         const val ACTION_SESSION_EXPIRED = "com.shawon.focuslock.ACTION_SESSION_EXPIRED"
+        const val ACTION_POMODORO_NEXT_CYCLE = "com.shawon.focuslock.ACTION_POMODORO_NEXT_CYCLE"
     }
 }

@@ -57,6 +57,7 @@ private sealed interface UpdateDialogState {
 fun InAppUpdateDialog(
     releasesFallbackUrl: String,
     preloadedInfo: ReleaseUpdateInfo? = null,
+    resumeRefreshTick: Int = 0,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -199,15 +200,16 @@ fun InAppUpdateDialog(
                     Text(if (isBn) "আপডেট করুন" else "Update now", color = FocusTheme.palette.accent)
                 }
                 is UpdateDialogState.ReadyToInstall -> {
+                    val canInstall = remember(resumeRefreshTick, state) { AppUpdater.canInstallPackages(context) }
                     Row {
-                        if (!AppUpdater.canInstallPackages(context)) {
+                        if (!canInstall) {
                             TextButton(onClick = { AppUpdater.openInstallUnknownAppsSettings(context) }) {
                                 Text(if (isBn) "সেটিংস" else "Settings", color = FocusTheme.palette.accent)
                             }
                             Spacer(Modifier.width(4.dp))
                         }
                         TextButton(onClick = {
-                            if (AppUpdater.canInstallPackages(context)) {
+                            if (canInstall) {
                                 if (AppUpdater.launchApkInstaller(context, st.apkFile)) onDismiss()
                             } else {
                                 AppUpdater.openInstallUnknownAppsSettings(context)

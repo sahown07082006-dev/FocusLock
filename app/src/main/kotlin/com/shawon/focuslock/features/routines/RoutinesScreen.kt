@@ -40,6 +40,7 @@ import com.shawon.focuslock.core.designsystem.FocusCard
 import com.shawon.focuslock.core.designsystem.FocusDivider
 import com.shawon.focuslock.core.designsystem.FocusIconButton
 import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.focusEnter
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusSwitch
 import com.shawon.focuslock.core.designsystem.FocusTheme
@@ -51,6 +52,7 @@ import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.Routine
 import kotlinx.coroutines.delay
 
@@ -188,10 +190,11 @@ fun RoutinesScreen(
                     onAction = onCreateRoutine,
                 )
             } else {
-                routines.forEach { routine ->
+                routines.forEachIndexed { idx, routine ->
                     val nextMs = remember(routine) { computeNextTriggerMillis(routine) }
                     RoutineCard(
                         routine = routine,
+                        cardIndex = idx,
                         nowWallMs = nowWallMs,
                         nextTriggerMs = nextMs,
                         onToggle = { enabled ->
@@ -253,6 +256,7 @@ fun RoutinesScreen(
 @Composable
 private fun RoutineCard(
     routine: Routine,
+    cardIndex: Int = 0,
     nowWallMs: Long,
     nextTriggerMs: Long?,
     onToggle: (Boolean) -> Unit,
@@ -278,10 +282,19 @@ private fun RoutineCard(
         TimeUtils.formatDateWithAsciiDigits(it, "EEE, h:mm a", strings.isBangla)
     }
 
+    val edgeColor = when {
+        isLocked -> FocusTheme.palette.accent
+        routine.enabled && routine.blockingMode == BlockingMode.BLOCKLIST -> FocusTheme.palette.warning
+        routine.enabled -> FocusTheme.palette.success.copy(alpha = 0.8f)
+        else -> null
+    }
     FocusCard(
         padding = FocusSpacing.lg,
+        hero = routine.enabled,
+        accentEdgeColor = edgeColor,
         strokeColor = if (isLocked) FocusTheme.palette.accent.copy(alpha = 0.45f) else FocusTheme.palette.surfaceStroke.copy(alpha = 0.75f),
         onClick = onEdit,
+        modifier = Modifier.focusEnter(cardIndex),
     ) {
         Row(
             modifier = Modifier
@@ -376,6 +389,15 @@ private fun RoutineCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f),
             ) {
+                StatusPill(
+                    label = if (routine.blockingMode == BlockingMode.BLOCKLIST) {
+                        if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
+                    } else {
+                        if (strings.isBangla) "অনুমোদিত" else "Allowlist"
+                    },
+                    tint = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warning else FocusTheme.palette.accent,
+                    background = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warningSoft else FocusTheme.palette.accentSoft,
+                )
                 if (isLocked) {
                     StatusPill(
                         label = "${strings.common.locked} • ${TimeUtils.formatDurationMillisShort(lockRemainingMs, strings.time)}",

@@ -5,13 +5,22 @@ import com.shawon.focuslock.domain.model.DailyFocusSummary
 import com.shawon.focuslock.domain.model.FocusStatistics
 import com.shawon.focuslock.domain.model.SessionRecord
 import com.shawon.focuslock.domain.model.SessionStatus
+import java.util.Calendar
 import java.util.TimeZone
 
 object StatsCalculator {
 
+    private class MutableDayAgg {
+        var totalFocusedMs: Long = 0L
+        var completedSessions: Int = 0
+        var earlyExitSessions: Int = 0
+        var interruptedSessions: Int = 0
+    }
+
     /**
      * Derives every metric directly from persisted session records.
      * - Only terminal sessions contribute to history totals.
+     * - Overnight sessions split their focused duration accurately across local calendar days.
      * - Best Focus Day (duration) is tracked separately from Longest Streak (days).
      * - Tower floors count distinct qualifying days (at least 1 completed session
      *   and at least [qualifyingMinutesPerDay] focused minutes), preventing duplicates.
@@ -44,52 +53,60 @@ object StatsCalculator {
             )
         }
 
-        val byDay = terminalSessions.groupBy { it.dayKey }
-        val dailyMap = HashMap<String, DailyFocusSummary>(byDay.size)
-
+        val dayBuckets = HashMap<String, MutableDayAgg>()
         var totalFocusedMs = 0L
         var completedSessionsCount = 0
         var completedDurationSumMs = 0L
+
+        for (session in terminalSessions) {
+            val safeElapsed = session.actualElapsedMs.coerceAtLeast(0L)
+            totalFocusedMs += safeElapsed
+
+            val splits = splitDurationByDay(
+                startWallMs = session.startWallMs,
+                endWallMs = session.completedWallMs ?: (session.startWallMs + safeElapsed),
+                totalElapsedMs = safeElapsed,
+                fallbackDayKey = session.dayKey,
+                timeZone = timeZone,
+            )
+            for ((splitDay, splitMs) in splits) {
+                dayBuckets.getOrPut(splitDay) { MutableDayAgg() }.totalFocusedMs += splitMs
+            }
+
+            val countDayKey = splits.lastOrNull()?.first ?: session.dayKey
+            val countAgg = dayBuckets.getOrPut(countDayKey) { MutableDayAgg() }
+            when (session.status) {
+                SessionStatus.COMPLETED -> {
+                    countAgg.completedSessions += 1
+                    completedSessionsCount += 1
+                    completedDurationSumMs += safeElapsed
+                }
+                SessionStatus.CANCELLED -> countAgg.earlyExitSessions += 1
+                SessionStatus.INTERRUPTED -> countAgg.interruptedSessions += 1
+                else -> Unit
+            }
+        }
+
+        val dailyMap = HashMap<String, DailyFocusSummary>(dayBuckets.size)
         var bestDayKey: String? = null
         var bestDayMs = 0L
         var towerFloors = 0
 
-        for ((dayKey, daySessions) in byDay) {
-            var dayMs = 0L
-            var dayCompleted = 0
-            var dayEarlyExit = 0
-            var dayInterrupted = 0
-
-            for (session in daySessions) {
-                val safeElapsed = session.actualElapsedMs.coerceAtLeast(0L)
-                dayMs += safeElapsed
-                totalFocusedMs += safeElapsed
-                when (session.status) {
-                    SessionStatus.COMPLETED -> {
-                        dayCompleted += 1
-                        completedSessionsCount += 1
-                        completedDurationSumMs += safeElapsed
-                    }
-                    SessionStatus.CANCELLED -> dayEarlyExit += 1
-                    SessionStatus.INTERRUPTED -> dayInterrupted += 1
-                    else -> Unit
-                }
-            }
-
-            val goalMet = dayCompleted > 0 && dayMs >= qualifyingMs
+        for ((dayKey, agg) in dayBuckets) {
+            val goalMet = agg.completedSessions > 0 && agg.totalFocusedMs >= qualifyingMs
             if (goalMet) towerFloors += 1
 
-            if (dayMs > bestDayMs) {
-                bestDayMs = dayMs
+            if (agg.totalFocusedMs > bestDayMs) {
+                bestDayMs = agg.totalFocusedMs
                 bestDayKey = dayKey
             }
 
             dailyMap[dayKey] = DailyFocusSummary(
                 dayKey = dayKey,
-                totalFocusedMs = dayMs,
-                completedSessions = dayCompleted,
-                earlyExitSessions = dayEarlyExit,
-                interruptedSessions = dayInterrupted,
+                totalFocusedMs = agg.totalFocusedMs,
+                completedSessions = agg.completedSessions,
+                earlyExitSessions = agg.earlyExitSessions,
+                interruptedSessions = agg.interruptedSessions,
                 goalMet = goalMet,
             )
         }
@@ -145,6 +162,58 @@ object StatsCalculator {
             qualifyingMinutesPerDay = safeQualifyingMinutes,
             dailyHistory = history,
         )
+    }
+
+    internal fun splitDurationByDay(
+        startWallMs: Long,
+        endWallMs: Long,
+        totalElapsedMs: Long,
+        fallbackDayKey: String,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): List<Pair<String, Long>> {
+        if (totalElapsedMs <= 0L) return listOf(fallbackDayKey to 0L)
+        if (startWallMs <= 0L || endWallMs <= startWallMs) return listOf(fallbackDayKey to totalElapsedMs)
+
+        val startKey = TimeUtils.dayKeyFromMillis(startWallMs, timeZone)
+        val endKey = TimeUtils.dayKeyFromMillis(endWallMs, timeZone)
+        if (startKey == endKey) return listOf(startKey to totalElapsedMs)
+
+        val rawParts = ArrayList<Pair<String, Long>>(4)
+        var cursorMs = startWallMs
+        val cal = Calendar.getInstance(timeZone)
+        var safety = 0
+
+        while (cursorMs < endWallMs && safety < 10) {
+            safety += 1
+            val key = TimeUtils.dayKeyFromMillis(cursorMs, timeZone)
+            cal.timeInMillis = cursorMs
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val nextMidnight = cal.timeInMillis
+            val chunkEnd = minOf(endWallMs, if (nextMidnight > cursorMs) nextMidnight else endWallMs)
+            val chunkMs = (chunkEnd - cursorMs).coerceAtLeast(0L)
+            if (chunkMs > 0L) rawParts.add(key to chunkMs)
+            if (chunkEnd <= cursorMs) break
+            cursorMs = chunkEnd
+        }
+
+        if (rawParts.isEmpty()) return listOf(startKey to totalElapsedMs)
+        val rawSum = rawParts.sumOf { it.second }.coerceAtLeast(1L)
+        if (rawSum == totalElapsedMs) return rawParts
+
+        var allocated = 0L
+        return rawParts.mapIndexed { idx, (key, ms) ->
+            if (idx == rawParts.lastIndex) {
+                key to (totalElapsedMs - allocated).coerceAtLeast(0L)
+            } else {
+                val scaled = ((ms.toDouble() / rawSum.toDouble()) * totalElapsedMs.toDouble()).toLong().coerceAtLeast(0L)
+                allocated += scaled
+                key to scaled
+            }
+        }
     }
 
     private fun computeLongestStreak(sortedDayKeys: List<String>, timeZone: TimeZone): Int {

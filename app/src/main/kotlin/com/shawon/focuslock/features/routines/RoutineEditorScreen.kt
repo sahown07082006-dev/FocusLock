@@ -1,5 +1,6 @@
 package com.shawon.focuslock.features.routines
 
+import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -40,11 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.FocusCard
 import com.shawon.focuslock.core.designsystem.FocusDivider
 import com.shawon.focuslock.core.designsystem.FocusListRow
+import com.shawon.focuslock.core.designsystem.FocusSegmentedControl
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
@@ -58,6 +63,7 @@ import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.Routine
 import com.shawon.focuslock.scheduler.routines.RoutineOverlapWarning
 import java.util.UUID
@@ -75,6 +81,7 @@ data class RoutineEditorDraft(
     val lastTriggeredDayKey: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
     val lockedUntilWallMs: Long? = null,
+    val blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
 ) {
     fun isLocked(nowWallMs: Long = System.currentTimeMillis()): Boolean =
         (lockedUntilWallMs ?: 0L) > nowWallMs
@@ -91,6 +98,7 @@ data class RoutineEditorDraft(
         lastTriggeredDayKey = lastTriggeredDayKey,
         createdAtMs = createdAtMs,
         lockedUntilWallMs = lockedUntilWallMs,
+        blockingMode = blockingMode,
     )
 
     companion object {
@@ -107,6 +115,7 @@ data class RoutineEditorDraft(
             lastTriggeredDayKey = routine.lastTriggeredDayKey,
             createdAtMs = routine.createdAtMs,
             lockedUntilWallMs = routine.lockedUntilWallMs,
+            blockingMode = routine.blockingMode,
         )
     }
 }
@@ -132,7 +141,10 @@ fun RoutineEditorScreen(
     val nameValid = draft.name.trim().isNotEmpty()
     val canSave = nameValid && draft.repeatDays.isNotEmpty() && draft.durationMinutes in 5..720
 
+    val context = LocalContext.current
     var pendingLockMinutes by remember { mutableStateOf<Int?>(null) }
+    var showDurationDialog by remember { mutableStateOf(false) }
+    var customDurationInput by remember { mutableStateOf(draft.durationMinutes.toString()) }
     val lockOptions = listOf(360, 1440, 4320, 10080, 21600)
 
     val endTotalMin = (draft.startHour * 60 + draft.startMinute + draft.durationMinutes) % 1440
@@ -248,6 +260,20 @@ fun RoutineEditorScreen(
                             text = TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute),
                             style = MaterialTheme.typography.headlineMedium,
                             color = FocusTheme.palette.accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .clickable(enabled = !isLocked) {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hour, minute ->
+                                            onDraftChange(draft.copy(startHour = hour, startMinute = minute))
+                                        },
+                                        draft.startHour,
+                                        draft.startMinute,
+                                        false,
+                                    ).show()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         if (!isLocked) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -284,6 +310,13 @@ fun RoutineEditorScreen(
                             text = TimeUtils.formatDurationMinutes(draft.durationMinutes, strings.time),
                             style = MaterialTheme.typography.headlineMedium,
                             color = FocusTheme.palette.textPrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .clickable(enabled = !isLocked) {
+                                    customDurationInput = draft.durationMinutes.toString()
+                                    showDurationDialog = true
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         if (!isLocked) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -351,8 +384,27 @@ fun RoutineEditorScreen(
                     .alpha(if (isLocked) 0.65f else 1f)
                     .tourTarget(tour, "routine_apps_card"),
             ) {
+                FocusSegmentedControl(
+                    options = listOf(
+                        if (strings.isBangla) "অনুমোদিত" else "Allowlist",
+                        if (strings.isBangla) "ব্লক তালিকা" else "Blocklist",
+                    ),
+                    selectedIndex = if (draft.blockingMode == BlockingMode.BLOCKLIST) 1 else 0,
+                    onSelected = { idx ->
+                        if (!isLocked) {
+                            val next = if (idx == 1) BlockingMode.BLOCKLIST else BlockingMode.ALLOWLIST
+                            onDraftChange(draft.copy(blockingMode = next))
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = FocusSpacing.lg, vertical = 12.dp),
+                )
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
                 FocusListRow(
-                    title = rt.essentialApps,
+                    title = if (draft.blockingMode == BlockingMode.BLOCKLIST) {
+                        if (strings.isBangla) "ব্লক করা অ্যাপ" else "Blocked apps"
+                    } else {
+                        rt.essentialApps
+                    },
                     icon = AppIcons.Grid,
                     onClick = if (isLocked) null else onPickAllowedApps,
                     trailing = {
@@ -479,6 +531,63 @@ fun RoutineEditorScreen(
 
             Spacer(Modifier.height(FocusSpacing.xs))
         }
+    }
+
+    if (showDurationDialog) {
+        val parsed = customDurationInput.toIntOrNull()
+        val valid = parsed != null && parsed in 5..720
+        AlertDialog(
+            onDismissRequest = { showDurationDialog = false },
+            shape = RoundedCornerShape(FocusRadius.modal),
+            containerColor = FocusTheme.palette.surface,
+            title = {
+                Text(
+                    text = rt.duration,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = customDurationInput,
+                    onValueChange = {
+                        if (it.length <= 3) customDurationInput = it.filter { ch -> ch.isDigit() }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(FocusRadius.md),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = {
+                        Text(if (strings.isBangla) "মিনিট (5–720)" else "Minutes (5–720)")
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = FocusTheme.palette.accent,
+                        unfocusedBorderColor = FocusTheme.palette.surfaceStroke,
+                        focusedLabelColor = FocusTheme.palette.accent,
+                        unfocusedLabelColor = FocusTheme.palette.textMuted,
+                        focusedTextColor = FocusTheme.palette.textPrimary,
+                        unfocusedTextColor = FocusTheme.palette.textPrimary,
+                        cursorColor = FocusTheme.palette.accent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valid,
+                    onClick = {
+                        parsed?.let { onDraftChange(draft.copy(durationMinutes = it)) }
+                        showDurationDialog = false
+                    },
+                ) {
+                    Text(c.set, color = if (valid) FocusTheme.palette.accent else FocusTheme.palette.textMuted)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDurationDialog = false }) {
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
+                }
+            },
+        )
     }
 
     val confirmMinutes = pendingLockMinutes

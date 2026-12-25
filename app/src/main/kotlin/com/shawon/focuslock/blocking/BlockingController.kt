@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import com.shawon.focuslock.core.i18n.AppStrings
 import com.shawon.focuslock.core.i18n.StringsEn
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.features.session.BlockScreenActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ class BlockingController(
     private val currentRemainingMillis: () -> Long,
     private val isProtectionAvailable: () -> Boolean,
     private val isSettingsBlockedInStrictMode: () -> Boolean = { false },
+    private val currentBlockingMode: () -> BlockingMode = { BlockingMode.ALLOWLIST },
     private val stringsProvider: () -> AppStrings = { StringsEn },
 ) {
     private val lock = Any()
@@ -76,10 +78,14 @@ class BlockingController(
         }
     }
 
-    fun activate() {
+    fun activate(initialBlockedAttempts: Int = 0) {
         systemPackagesResolver.refreshAsync()
         synchronized(lock) {
-            _state.value = BlockingState(active = true, lastDecision = BlockDecision.ALLOW)
+            _state.value = BlockingState(
+                active = true,
+                lastDecision = BlockDecision.ALLOW,
+                blockedAttemptCount = initialBlockedAttempts.coerceAtLeast(0),
+            )
         }
     }
 
@@ -162,6 +168,7 @@ class BlockingController(
             systemExemptPackages = systemPackagesResolver.systemExemptPackages(),
             protectionAvailable = isProtectionAvailable(),
             blockSettingsInStrictMode = isSettingsBlockedInStrictMode(),
+            blockingMode = currentBlockingMode(),
         )
 
         val decision = BlockDecisionEngine.evaluate(input)

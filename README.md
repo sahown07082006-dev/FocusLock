@@ -94,7 +94,7 @@ FocusLock is engineered from the ground up to respect digital autonomy:
 
 - **100% Local Storage:** Session records, routine schedules, and preferences are stored exclusively in a local SQLite database.
 - **Zero Content Scraping:** The Accessibility Service only monitors foreground package identities to detect blocked apps. It never logs keystrokes, messages, or screen text.
-- **Restricted Network Usage:** Internet access is never utilized in the background; it is only activated upon user request when verifying GitHub releases or submitting feedback.
+- **Restricted Network Usage:** Internet access is never utilized in the background; it is only activated upon user request when checking GitHub releases for app updates.
 
 ---
 

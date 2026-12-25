@@ -35,6 +35,7 @@ import com.shawon.focuslock.core.designsystem.FocusSegmentedControl
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.SectionHeader
+import com.shawon.focuslock.core.designsystem.focusEnter
 import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
@@ -103,7 +104,8 @@ fun InsightsScreen(
 
         FocusCard(
             padding = FocusSpacing.lg,
-            modifier = Modifier.tourTarget(tour, "insights_chart"),
+            hero = true,
+            modifier = Modifier.tourTarget(tour, "insights_chart").focusEnter(0),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -134,7 +136,7 @@ fun InsightsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .tourTarget(tour, "insights_metrics"),
+                .tourTarget(tour, "insights_metrics").focusEnter(1),
             verticalArrangement = Arrangement.spacedBy(FocusSpacing.md),
         ) {
             Row(
@@ -171,7 +173,7 @@ fun InsightsScreen(
 
         SectionHeader(title = ins.recentSessionsCaps)
 
-        Box(modifier = Modifier.fillMaxWidth().tourTarget(tour, "insights_recent")) {
+        Box(modifier = Modifier.fillMaxWidth().tourTarget(tour, "insights_recent").focusEnter(2)) {
             if (terminalSessions.isEmpty()) {
                 FocusCard(padding = 16.dp) {
                     Row(

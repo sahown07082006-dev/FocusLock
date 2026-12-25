@@ -44,6 +44,7 @@ import com.shawon.focuslock.core.designsystem.FocusMotion
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.designsystem.focusEnter
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.DailyFocusSummary
 import com.shawon.focuslock.domain.model.SessionRecord
@@ -122,7 +123,8 @@ fun InsightsHistoryBarChart(
 
     Column(modifier = modifier.fillMaxWidth()) {
         val selectedItem = selectedIndex?.let { history.getOrNull(it) }
-        AnimatedVisibility(
+        Box(modifier = Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.animation.AnimatedVisibility(
             visible = selectedItem != null,
             enter = fadeIn(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
             exit = fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
@@ -149,6 +151,7 @@ fun InsightsHistoryBarChart(
             }
         }
 
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -319,6 +322,7 @@ fun InsightsTowerVisual(
 
                 Box(
                     modifier = Modifier
+                        .focusEnter(visibleFloors - level)
                         .fillMaxWidth(widthFraction)
                         .height(17.dp)
                         .clip(RoundedCornerShape(5.dp))
@@ -387,13 +391,27 @@ fun InsightsSessionHistoryRow(record: SessionRecord) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            if (!record.intention.isNullOrBlank()) {
+                Text(
+                    text = record.intention,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 text = TimeUtils.formatDurationMillisShort(record.actualElapsedMs, strings.time),
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 color = FocusTheme.palette.textPrimary,
             )
             Text(
-                text = "${record.dayKey} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time)}",
+                text = buildString {
+                    append("${record.dayKey} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time)}")
+                    if (record.blockedAttempts > 0) {
+                        append(if (strings.isBangla) " • ${record.blockedAttempts} ব্লক" else " • ${record.blockedAttempts} blocked")
+                    }
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = FocusTheme.palette.textMuted,
             )

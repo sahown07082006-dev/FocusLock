@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.MainActivity
 import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusAmbientHalo
 import com.shawon.focuslock.core.designsystem.FocusLockTheme
 import com.shawon.focuslock.core.designsystem.FocusProgressRing
 import com.shawon.focuslock.core.designsystem.FocusSpacing
@@ -104,6 +106,8 @@ class BlockScreenActivity : ComponentActivity() {
                         Spacer(Modifier.height(FocusSpacing.xxl))
 
                         val remaining = if (session.isRunning) session.remainingMillis else 0L
+                        Box(contentAlignment = Alignment.Center) {
+                        FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 266.dp)
                         FocusProgressRing(
                             progress = session.progress,
                             size = 228.dp,
@@ -130,6 +134,7 @@ class BlockScreenActivity : ComponentActivity() {
                             }
                         }
 
+                        }
                         Spacer(Modifier.height(FocusSpacing.xxl))
                         PrimaryActionButton(
                             text = ss.returnToApp,

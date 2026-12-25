@@ -152,10 +152,11 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         val prefs = container.preferencesStore.current()
+        val sessionStrict = prefs.strictModeEnabled || (container.sessionCoordinator.state.value.record?.strictLocked == true)
 
         // 1. Power-Menu Guard (active session only)
         if ((isWindowState || isWindowsChanged) &&
-            prefs.strictModeEnabled &&
+            sessionStrict &&
             prefs.powerMenuGuardInStrictMode
         ) {
             val className = event.className?.toString().orEmpty()
@@ -181,7 +182,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
         // 2. Notification Shade Guard (only when unlocked)
         if (isWindowState &&
-            prefs.strictModeEnabled &&
+            sessionStrict &&
             prefs.notificationShadeGuardInStrictMode
         ) {
             val className = event.className?.toString().orEmpty()
@@ -199,11 +200,11 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         // 3. Targeted App Info / Uninstall / Accessibility Guard (active session)
-        val guardTamper = prefs.strictModeEnabled || prefs.blockSettingsInStrictMode
+        val guardTamper = sessionStrict || prefs.blockSettingsInStrictMode
         if (guardTamper && isSettingsPkg) {
             if (isWindowState || now - lastTamperScanAtMs > TAMPER_SCAN_THROTTLE_MS) {
                 lastTamperScanAtMs = now
-                val isFullSettingsBlock = prefs.strictModeEnabled && prefs.blockSettingsInStrictMode
+                val isFullSettingsBlock = sessionStrict && prefs.blockSettingsInStrictMode
                 val isFocusLockTamper = isFullSettingsBlock ||
                     SettingsTamperDetector.isFocusLockTamperScreen(rootInActiveWindow, windows)
 

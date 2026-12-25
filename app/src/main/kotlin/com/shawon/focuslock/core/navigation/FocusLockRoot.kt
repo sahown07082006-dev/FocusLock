@@ -1,7 +1,9 @@
 package com.shawon.focuslock.core.navigation
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +53,13 @@ import com.shawon.focuslock.core.guidance.SettingExplanationSheet
 import com.shawon.focuslock.core.guidance.TourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.update.AppUpdater
+import com.shawon.focuslock.core.update.ReleaseUpdateInfo
+import com.shawon.focuslock.core.update.UpdateCheckResult
+import com.shawon.focuslock.features.settings.InAppUpdateDialog
 import com.shawon.focuslock.di.AppContainer
 import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.SessionRecord
 import com.shawon.focuslock.domain.usecase.StatsCalculator
 import com.shawon.focuslock.features.apps.AppPickerScreen
@@ -66,6 +74,9 @@ import com.shawon.focuslock.features.session.ActiveSessionScreen
 import com.shawon.focuslock.features.session.SessionCompletionScreen
 import com.shawon.focuslock.features.settings.SettingsScreen
 import com.shawon.focuslock.session.CommitmentGuard
+import com.shawon.focuslock.data.local.datastore.FocusTemplatesStore
+import com.shawon.focuslock.session.PomodoroManager
+import com.shawon.focuslock.session.SessionResult
 import com.shawon.focuslock.session.UninstallLockManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -104,6 +115,8 @@ private data class CoarseSessionUi(
     val lastCompletedRecord: SessionRecord?,
     val startError: String?,
     val interruptionNotice: String?,
+    val intention: String?,
+    val strictLocked: Boolean,
 ) {
     companion object {
         fun from(s: ActiveSessionSnapshot) = CoarseSessionUi(
@@ -116,6 +129,8 @@ private data class CoarseSessionUi(
             lastCompletedRecord = s.lastCompletedRecord,
             startError = s.startError,
             interruptionNotice = s.interruptionNotice,
+            intention = s.record?.intention,
+            strictLocked = s.record?.strictLocked == true,
         )
     }
 }
@@ -130,7 +145,11 @@ fun FocusLockRoot(
 
     LaunchedEffect(Unit) {
         UninstallLockManager.getLockUntilWallMs(context)
+        PomodoroManager.load(context)
     }
+    val templatesStore = remember(context) { FocusTemplatesStore(context) }
+    val templates by templatesStore.templates.collectAsState()
+    val pomodoroState by PomodoroManager.state.collectAsState()
 
     val prefs by container.preferencesStore.preferences.collectAsState()
     val guidanceState by container.guidanceStore.state.collectAsState()
@@ -189,13 +208,42 @@ fun FocusLockRoot(
     var pickerTarget by rememberSaveable { mutableStateOf(AppPickerTarget.NONE) }
     var routineDraft by remember { mutableStateOf<RoutineEditorDraft?>(null) }
     var showSessionHealthDialog by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var homeSelectedMinutes by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes.coerceIn(1, 4320)) }
+    var lastDefaultDuration by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes) }
+    var homeIntention by rememberSaveable { mutableStateOf("") }
+    var homePendingStrict by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(prefs.defaultDurationMinutes) {
+        if (prefs.defaultDurationMinutes != lastDefaultDuration) {
+            lastDefaultDuration = prefs.defaultDurationMinutes
+            homeSelectedMinutes = prefs.defaultDurationMinutes.coerceIn(1, 4320)
+        }
+    }
+
+    LaunchedEffect(prefs.onboardingCompleted, prefs.autoUpdateCheckEnabled, coarseSession.isRunning) {
+        if (!prefs.onboardingCompleted || !prefs.autoUpdateCheckEnabled || coarseSession.isRunning) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val intervalMs = 24L * 60L * 60L * 1000L
+        if (availableUpdate != null || (now - prefs.lastUpdateCheckMs) < intervalMs) return@LaunchedEffect
+        when (val res = AppUpdater.checkLatestRelease(context)) {
+            is UpdateCheckResult.Available -> {
+                container.preferencesStore.update { it.copy(lastUpdateCheckMs = now) }
+                if (res.info.latestVersion != prefs.dismissedUpdateVersion) {
+                    availableUpdate = res.info
+                }
+            }
+            is UpdateCheckResult.UpToDate -> {
+                container.preferencesStore.update { it.copy(lastUpdateCheckMs = now) }
+            }
+            is UpdateCheckResult.Error -> Unit
+        }
+    }
 
     // Dismiss any active tour safely when navigating or when a focus session begins
     LaunchedEffect(currentTab, pickerTarget, routineDraft != null) {
         tourController.dismissTourOnNavigation()
-    }
-    LaunchedEffect(prefs.language) {
-        container.protectionStatusManager.refresh()
     }
     LaunchedEffect(prefs.language) {
         container.protectionStatusManager.refresh()
@@ -206,33 +254,7 @@ fun FocusLockRoot(
         }
     }
 
-    // Show Introductory Auto Tour ONCE after onboarding when safe (never during session/recovery)
-    LaunchedEffect(
-        prefs.onboardingCompleted,
-        coarseSession.isRunning,
-        coarseSession.needsRecovery,
-        pickerTarget,
-        routineDraft != null,
-        guidanceState.introTourCompleted,
-        guidanceState.introTourDismissed,
-    ) {
-        if (prefs.onboardingCompleted &&
-            !coarseSession.isRunning &&
-            !coarseSession.needsRecovery &&
-            pickerTarget == AppPickerTarget.NONE &&
-            routineDraft == null &&
-            tourController.activeTour == null &&
-            container.guidanceStore.shouldAutoShowIntro()
-        ) {
-            delay(220L)
-            if (container.guidanceStore.shouldAutoShowIntro() &&
-                !container.sessionCoordinator.isSessionActive() &&
-                tourController.activeTour == null
-            ) {
-                // Per-screen first-visit auto-tours now replace the blocking intro popup
-            }
-        }
-    }
+
 
     FocusLockTheme(
         themeMode = prefs.themeMode,
@@ -250,30 +272,61 @@ fun FocusLockRoot(
                 when {
                     pickerTarget != AppPickerTarget.NONE -> {
                         val isRoutinePicker = pickerTarget == AppPickerTarget.ROUTINE_DRAFT
+                        val activeMode = if (isRoutinePicker) {
+                            routineDraft?.blockingMode ?: BlockingMode.ALLOWLIST
+                        } else {
+                            prefs.blockingMode
+                        }
                         val initial = if (isRoutinePicker) {
                             routineDraft?.allowedPackages ?: emptySet()
+                        } else if (activeMode == BlockingMode.BLOCKLIST) {
+                            prefs.blockedPackages
                         } else {
                             prefs.allowedPackages
                         }
-                        val allowAdd = isRoutinePicker || !lockState.isEssentialExpansionLocked
+                        val lockedForDefaults = !isRoutinePicker && lockState.isEssentialExpansionLocked
+                        val allowAdd = !lockedForDefaults || activeMode == BlockingMode.BLOCKLIST
+                        val allowRemove = !lockedForDefaults || activeMode == BlockingMode.ALLOWLIST
+                        val pickerTitle = when {
+                            isRoutinePicker -> rootStrings.picker.routineAppsTitle
+                            activeMode == BlockingMode.BLOCKLIST -> if (rootStrings.isBangla) "ব্লক করার অ্যাপ" else "Blocked apps"
+                            else -> rootStrings.picker.selectAppsTitle
+                        }
 
+                        val pickerSubtitle = if (activeMode == BlockingMode.BLOCKLIST) {
+                            if (rootStrings.isBangla) "ফোকাস সেশনে এই অ্যাপগুলো ব্লক থাকবে।" else "Blocked during focus sessions."
+                        } else {
+                            rootStrings.picker.subtitle
+                        }
                         AppPickerScreen(
-                            title = if (isRoutinePicker) rootStrings.picker.routineAppsTitle else rootStrings.picker.selectAppsTitle,
-                            subtitle = rootStrings.picker.subtitle,
+                            title = pickerTitle,
+                            subtitle = pickerSubtitle,
                             initialSelected = initial,
                             installedAppsRepository = container.installedAppsRepository,
                             allowAddingNew = allowAdd,
+                            allowRemovingExisting = allowRemove,
+                            blockingMode = activeMode,
+                            modeToggleVisible = true,
+                            modeSwitchLocked = lockedForDefaults,
+                            onModeChange = { nextMode ->
+                                if (isRoutinePicker) {
+                                    routineDraft = routineDraft?.copy(blockingMode = nextMode)
+                                } else if (!lockedForDefaults) {
+                                    container.preferencesStore.update { it.copy(blockingMode = nextMode) }
+                                }
+                            },
                             onSave = { selected ->
                                 if (isRoutinePicker) {
                                     routineDraft = routineDraft?.copy(allowedPackages = selected)
                                 } else {
                                     container.preferencesStore.update { cur ->
-                                        val safeSet = if (lockState.isEssentialExpansionLocked) {
-                                            selected.intersect(cur.allowedPackages)
+                                        if (cur.blockingMode == BlockingMode.BLOCKLIST) {
+                                            val safeSet = if (lockState.isEssentialExpansionLocked) selected.union(cur.blockedPackages) else selected
+                                            cur.copy(blockedPackages = safeSet)
                                         } else {
-                                            selected
+                                            val safeSet = if (lockState.isEssentialExpansionLocked) selected.intersect(cur.allowedPackages) else selected
+                                            cur.copy(allowedPackages = safeSet)
                                         }
-                                        cur.copy(allowedPackages = safeSet)
                                     }
                                 }
                                 pickerTarget = AppPickerTarget.NONE
@@ -310,6 +363,7 @@ fun FocusLockRoot(
                     }
 
                     coarseSession.isRunning && coarseSession.recordId != null -> {
+                        val blockingState by container.blockingController.state.collectAsState()
                         Scaffold(containerColor = FocusTheme.palette.background) { innerPadding ->
                             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                                 ActiveSessionScreen(
@@ -322,8 +376,13 @@ fun FocusLockRoot(
                                     parachuteTokens = prefs.parachuteTokens,
                                     extensionMinutes = prefs.extensionMinutes,
                                     dailyExtensionLimit = prefs.dailyExtensionLimit,
-                                    strictModeEnabled = prefs.strictModeEnabled,
+                                    strictModeEnabled = prefs.strictModeEnabled || coarseSession.strictLocked,
                                     exitCooldownSeconds = prefs.exitCooldownSeconds,
+                                    blockedAttempts = blockingState.blockedAttemptCount,
+                                    intention = coarseSession.intention,
+                                    onLockStrictNow = {
+                                        scope.launch { container.sessionCoordinator.lockStrictModeNow() }
+                                    },
                                     flashlightAvailable = torchAvailable,
                                     flashlightOn = torchOn,
                                     onToggleFlashlight = { container.flashlightController.toggle() },
@@ -434,6 +493,12 @@ fun FocusLockRoot(
                                         val strings = FocusTheme.strings
                                         MainTab.entries.forEach { tab ->
                                             val tabLabel = tab.localizedLabel(strings)
+                                            val isSelected = tab == currentTab
+                                            val iconScale by animateFloatAsState(
+                                                targetValue = if (motionEnabled && isSelected) 1.12f else 1f,
+                                                animationSpec = FocusMotion.SpringSnappy,
+                                                label = "navIconScale",
+                                            )
                                             NavigationBarItem(
                                                 selected = tab == currentTab,
                                                 onClick = { currentTab = tab },
@@ -441,7 +506,7 @@ fun FocusLockRoot(
                                                     Icon(
                                                         imageVector = tab.icon,
                                                         contentDescription = tabLabel,
-                                                        modifier = Modifier.size(20.dp),
+                                                        modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                                                     )
                                                 },
                                                 label = {
@@ -458,7 +523,7 @@ fun FocusLockRoot(
                                                     selectedTextColor = FocusTheme.palette.accent,
                                                     unselectedIconColor = FocusTheme.palette.textMuted,
                                                     unselectedTextColor = FocusTheme.palette.textMuted,
-                                                    indicatorColor = Color.Transparent,
+                                                    indicatorColor = FocusTheme.palette.accentSoft,
                                                 ),
                                             )
                                         }
@@ -475,20 +540,85 @@ fun FocusLockRoot(
                                 when (tab) {
                                     MainTab.HOME -> HomeScreen(
                                         defaultDurationMinutes = prefs.defaultDurationMinutes,
-                                        allowedCount = prefs.allowedPackages.size,
+                                        initialSelectedMinutes = homeSelectedMinutes,
+                                        onSelectedMinutesChange = { homeSelectedMinutes = it },
+                                        allowedCount = if (prefs.blockingMode == BlockingMode.BLOCKLIST) prefs.blockedPackages.size else prefs.allowedPackages.size,
                                         hapticsEnabled = prefs.hapticsEnabled,
                                         protectionHealth = health,
                                         sessionSnapshot = liveSnapshot,
                                         todayMinutes = (stats.todayFocusedMs / 60_000L).toInt(),
                                         dailyGoalMinutes = prefs.dailyGoalMinutes,
                                         currentStreakDays = stats.currentStreakDays,
-                                        allowedPackages = prefs.allowedPackages,
+                                        allowedPackages = if (prefs.blockingMode == BlockingMode.BLOCKLIST) prefs.blockedPackages else prefs.allowedPackages,
+                                        blockingMode = prefs.blockingMode,
                                         installedAppsRepository = container.installedAppsRepository,
-                                        onStartSession = { minutes -> scope.launch { container.sessionCoordinator.startSession(minutes) } },
+                                        onStartSession = { minutes ->
+                                            val capturedIntention = homeIntention
+                                            val capturedStrict = homePendingStrict
+                                            scope.launch {
+                                                val res = container.sessionCoordinator.startSession(
+                                                    durationMinutes = minutes,
+                                                    intention = capturedIntention,
+                                                    strictLockedOverride = capturedStrict,
+                                                )
+                                                if (res is SessionResult.Error) {
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    homeIntention = ""
+                                                    homePendingStrict = false
+                                                }
+                                            }
+                                        },
                                         onResumeRecovered = { scope.launch { container.sessionCoordinator.resumeRecoveredSession() } },
                                         onDismissRecovered = { scope.launch { container.sessionCoordinator.dismissRecoveredSession() } },
                                         onEditEssentials = { pickerTarget = AppPickerTarget.DEFAULTS },
                                         onOpenSettings = { currentTab = MainTab.SETTINGS },
+                                        availableUpdate = availableUpdate,
+                                        onOpenUpdate = { showUpdateDialog = true },
+                                        onDismissUpdate = {
+                                            val ver = availableUpdate?.latestVersion
+                                            availableUpdate = null
+                                            if (!ver.isNullOrBlank()) {
+                                                container.preferencesStore.update { it.copy(dismissedUpdateVersion = ver) }
+                                            }
+                                        },
+                                        intention = homeIntention,
+                                        onIntentionChange = { homeIntention = it },
+                                        pendingStrictLock = homePendingStrict,
+                                        onPendingStrictLockChange = { homePendingStrict = it },
+                                        templates = templates,
+                                        onSaveTemplate = { name, dur, strict, goal ->
+                                            templatesStore.saveCustom(name, dur, strict, goal)
+                                        },
+                                        onDeleteTemplate = { id -> templatesStore.deleteCustom(id) },
+                                        pomodoroState = pomodoroState,
+                                        onStartPomodoro = { f, b, c ->
+                                            scope.launch {
+                                                val first = PomodoroManager.start(context, f, b, c)
+                                                val res = container.sessionCoordinator.startSession(
+                                                    durationMinutes = first.focusMinutes,
+                                                    intention = "Pomodoro ${first.currentCycle}/${first.totalCycles}",
+                                                )
+                                                if (res is SessionResult.Error) {
+                                                    PomodoroManager.cancel(context)
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        onSkipPomodoroBreak = {
+                                            scope.launch {
+                                                if (!container.sessionCoordinator.isSessionActive()) {
+                                                    val next = PomodoroManager.advanceFromBreak(context)
+                                                    if (next != null) {
+                                                        container.sessionCoordinator.startSession(
+                                                            durationMinutes = next.focusMinutes,
+                                                            intention = "Pomodoro ${next.currentCycle}/${next.totalCycles}",
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onCancelPomodoro = { PomodoroManager.cancel(context) },
                                         onOpenProtectionHealth = { currentTab = MainTab.SETTINGS },
                                     )
                                     MainTab.ROUTINES -> RoutinesScreen(
@@ -553,7 +683,9 @@ fun FocusLockRoot(
                                                     usageFallbackEnabled = if (liveLock.isStrictModeLocked) (cur.usageFallbackEnabled || proposed.usageFallbackEnabled) else proposed.usageFallbackEnabled,
                                                     stealthModeNoFgs = if (liveLock.isStrictModeLocked) cur.stealthModeNoFgs else proposed.stealthModeNoFgs,
                                                     exitCooldownSeconds = if (liveLock.isStrictModeLocked) maxOf(cur.exitCooldownSeconds, proposed.exitCooldownSeconds) else proposed.exitCooldownSeconds,
+                                                    blockingMode = if (liveLock.isEssentialExpansionLocked) cur.blockingMode else proposed.blockingMode,
                                                     allowedPackages = if (liveLock.isEssentialExpansionLocked) proposed.allowedPackages.intersect(cur.allowedPackages) else proposed.allowedPackages,
+                                                    blockedPackages = if (liveLock.isEssentialExpansionLocked) proposed.blockedPackages.union(cur.blockedPackages) else proposed.blockedPackages,
                                                     dailyExtensionLimit = if (liveLock.isEssentialExpansionLocked) minOf(cur.dailyExtensionLimit, proposed.dailyExtensionLimit) else proposed.dailyExtensionLimit,
                                                 )
                                             }
@@ -613,6 +745,15 @@ fun FocusLockRoot(
                     SettingExplanationSheet(
                         explanation = explanation,
                         onDismiss = { tourController.dismissExplanation() },
+                    )
+                }
+
+                if (showUpdateDialog && availableUpdate != null) {
+                    InAppUpdateDialog(
+                        releasesFallbackUrl = "https://github.com/sahown07082006-dev/FocusLock/releases/latest",
+                        preloadedInfo = availableUpdate,
+                        resumeRefreshTick = resumeTick,
+                        onDismiss = { showUpdateDialog = false },
                     )
                 }
             }

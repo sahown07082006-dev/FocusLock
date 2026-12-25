@@ -134,14 +134,14 @@ object SettingsGuidance {
         tourId = TourId.SETTINGS_ABOUT,
         learnInfo = ScreenLearnInfo(
             title = "About & Updates",
-            purpose = "Verify FocusLock's offline-only privacy model, check GitHub Releases for newer signed APKs, or replay the welcome tour.",
+            purpose = "Verify FocusLock's local-only blocking privacy model, check GitHub Releases for newer signed APKs, or replay the welcome tour.",
             keyPoints = listOf(
-                "FocusLock requests NO INTERNET permission — tapping Check for updates opens your browser so you stay in full control.",
+                "FocusLock never uses the internet in the background — Internet is only used when you tap Check for updates.",
             ),
         ),
         steps = listOf(
-            TourStep("sab_info", "about_info_card", "Version & Offline Guarantee", "Displays current version, package ID, and confirmation that FocusLock operates 100% offline with zero internet permission."),
-            TourStep("sab_actions", "about_actions_card", "Check Updates & Welcome Tour", "Check for updates opens your GitHub Releases page in the browser so you can install signed updates in place. Replay welcome tour re-runs the 6-step overview anytime."),
+            TourStep("sab_info", "about_info_card", "Version & Offline Blocking", "Displays current version, package ID, and confirmation that all blocking and tracking stay 100% local on your device."),
+            TourStep("sab_actions", "about_actions_card", "Check Updates & Welcome Tour", "Check for updates fetches newer signed APK releases directly from GitHub in-app, with browser fallback. Replay welcome tour re-runs the 6-step overview anytime."),
         ),
     )
 

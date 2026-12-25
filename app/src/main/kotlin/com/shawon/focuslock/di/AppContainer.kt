@@ -10,6 +10,7 @@ import com.shawon.focuslock.core.hardware.FlashlightController
 import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.SessionClock
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.core.time.SystemSessionClock
 import com.shawon.focuslock.data.backup.BackupManager
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
@@ -77,8 +78,17 @@ class AppContainer(context: Context) {
             systemPackagesResolver = systemPackagesResolver,
             isSessionActive = { sessionCoordinator.isSessionActive() },
             currentAllowedPackages = {
-                sessionCoordinator.state.value.record?.allowedPackages
-                    ?: preferencesStore.current().allowedPackages
+                val rec = sessionCoordinator.state.value.record
+                if (rec != null) {
+                    rec.allowedPackages
+                } else {
+                    val p = preferencesStore.current()
+                    if (p.blockingMode == BlockingMode.BLOCKLIST) p.blockedPackages else p.allowedPackages
+                }
+            },
+            currentBlockingMode = {
+                sessionCoordinator.state.value.record?.blockingMode
+                    ?: preferencesStore.current().blockingMode
             },
             currentRemainingMillis = { sessionCoordinator.currentRemainingMillis() },
             isProtectionAvailable = {

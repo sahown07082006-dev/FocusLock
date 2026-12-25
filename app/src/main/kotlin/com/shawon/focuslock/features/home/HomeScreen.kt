@@ -1,6 +1,12 @@
 package com.shawon.focuslock.features.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -33,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,7 +59,9 @@ import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.FocusCard
 import com.shawon.focuslock.core.designsystem.FocusDivider
 import com.shawon.focuslock.core.designsystem.FocusLockBrandMark
+import com.shawon.focuslock.core.designsystem.FocusAmbientHalo
 import com.shawon.focuslock.core.designsystem.FocusMotion
+import com.shawon.focuslock.core.designsystem.focusEnter
 import com.shawon.focuslock.core.designsystem.FocusProgressRing
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
@@ -68,13 +77,24 @@ import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.core.update.ReleaseUpdateInfo
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
+import com.shawon.focuslock.data.local.datastore.FocusTemplate
 import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.ProtectionStatus
 import com.shawon.focuslock.features.home.components.AnalogTickRuler
 import com.shawon.focuslock.features.home.components.CustomDurationDialog
 import com.shawon.focuslock.features.home.components.LongSessionConfirmDialog
+import com.shawon.focuslock.features.home.components.HomeTemplatesRow
+import com.shawon.focuslock.features.home.components.IntentionAndStrictRow
+import com.shawon.focuslock.features.home.components.IntentionInputDialog
+import com.shawon.focuslock.features.home.components.PomodoroBreakCard
+import com.shawon.focuslock.features.home.components.PomodoroSetupDialog
 import com.shawon.focuslock.features.home.components.ProtectionDisabledWarningDialog
+import com.shawon.focuslock.features.home.components.SaveTemplateDialog
+import com.shawon.focuslock.session.PomodoroPhase
+import com.shawon.focuslock.session.PomodoroState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import java.util.Locale
@@ -85,6 +105,8 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     defaultDurationMinutes: Int,
+    initialSelectedMinutes: Int = defaultDurationMinutes,
+    onSelectedMinutesChange: (Int) -> Unit = {},
     allowedCount: Int,
     hapticsEnabled: Boolean,
     protectionHealth: ProtectionHealth,
@@ -93,6 +115,7 @@ fun HomeScreen(
     dailyGoalMinutes: Int = 60,
     currentStreakDays: Int = 0,
     allowedPackages: Set<String> = emptySet(),
+    blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
     installedAppsRepository: InstalledAppsRepository? = null,
     onStartSession: (Int) -> Unit,
     onResumeRecovered: () -> Unit,
@@ -102,6 +125,17 @@ fun HomeScreen(
     availableUpdate: ReleaseUpdateInfo? = null,
     onOpenUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
+    intention: String = "",
+    onIntentionChange: (String) -> Unit = {},
+    pendingStrictLock: Boolean = false,
+    onPendingStrictLockChange: (Boolean) -> Unit = {},
+    templates: List<FocusTemplate> = emptyList(),
+    onSaveTemplate: (name: String, durationMin: Int, strict: Boolean, intention: String) -> Unit = { _, _, _, _ -> },
+    onDeleteTemplate: (id: String) -> Unit = {},
+    pomodoroState: PomodoroState = PomodoroState(),
+    onStartPomodoro: (focusMin: Int, breakMin: Int, cycles: Int) -> Unit = { _, _, _ -> },
+    onSkipPomodoroBreak: () -> Unit = {},
+    onCancelPomodoro: () -> Unit = {},
     onOpenProtectionHealth: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -113,14 +147,25 @@ fun HomeScreen(
     val h = strings.home
     val c = strings.common
 
-    var selectedMinutes by remember(defaultDurationMinutes) {
-        mutableIntStateOf(defaultDurationMinutes.coerceIn(5, 4320))
+    var selectedMinutes by remember {
+        mutableIntStateOf(initialSelectedMinutes.coerceIn(1, 4320))
+    }
+    LaunchedEffect(initialSelectedMinutes) {
+        if (initialSelectedMinutes in 1..4320 && initialSelectedMinutes != selectedMinutes) {
+            selectedMinutes = initialSelectedMinutes
+        }
+    }
+    LaunchedEffect(selectedMinutes) {
+        onSelectedMinutesChange(selectedMinutes)
     }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var showLongSessionConfirm by remember { mutableStateOf(false) }
     var showProtectionWarning by remember { mutableStateOf(false) }
     var customInput by remember { mutableStateOf(selectedMinutes.toString()) }
+    var showIntentionDialog by remember { mutableStateOf(false) }
+    var showSaveTemplateDialog by remember { mutableStateOf(false) }
+    var showPomodoroDialog by remember { mutableStateOf(false) }
 
     val latestMinutes by rememberUpdatedState(selectedMinutes)
     val latestHaptics by rememberUpdatedState(hapticsEnabled)
@@ -131,7 +176,7 @@ fun HomeScreen(
     }
 
     val presets = listOf(15, 30, 45, 60)
-    val initialTickIdx = ((defaultDurationMinutes.coerceIn(5, 120) - 5) / 5).coerceIn(0, 23)
+    val initialTickIdx = ((initialSelectedMinutes.coerceIn(5, 120) - 5) / 5).coerceIn(0, 23)
     val rulerState = rememberLazyListState(initialFirstVisibleItemIndex = initialTickIdx)
 
     val snappedTickMinutes by remember {
@@ -261,7 +306,9 @@ fun HomeScreen(
                 padding = 12.dp,
                 containerColor = FocusTheme.palette.accentSoft,
                 strokeColor = FocusTheme.palette.accent.copy(alpha = 0.45f),
+                accentEdgeColor = FocusTheme.palette.accent,
                 onClick = onOpenUpdate,
+                modifier = Modifier.focusEnter(0),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -313,7 +360,8 @@ fun HomeScreen(
                 padding = FocusSpacing.md,
                 containerColor = FocusTheme.palette.warningSoft,
                 strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
-                modifier = Modifier.tourTarget(tour, "home_recovery_card"),
+                accentEdgeColor = FocusTheme.palette.warning,
+                modifier = Modifier.tourTarget(tour, "home_recovery_card").focusEnter(0),
             ) {
                 Text(
                     text = h.interruptedSession,
@@ -343,8 +391,37 @@ fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(FocusSpacing.section))
+        if (pomodoroState.phase == PomodoroPhase.BREAK) {
+            Spacer(Modifier.height(FocusSpacing.md))
+            PomodoroBreakCard(
+                pomodoroState = pomodoroState,
+                onStartNextNow = onSkipPomodoroBreak,
+                onCancel = onCancelPomodoro,
+            )
+        }
 
+        Spacer(Modifier.height(FocusSpacing.md))
+
+        HomeTemplatesRow(
+            templates = templates,
+            selectedMinutes = selectedMinutes,
+            pendingStrict = pendingStrictLock,
+            onApplyTemplate = { tpl ->
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                selectedMinutes = tpl.durationMinutes
+                onIntentionChange(tpl.intention)
+                onPendingStrictLockChange(tpl.strictLocked)
+                if (tpl.durationMinutes <= 120) scrollRulerTo(tpl.durationMinutes)
+            },
+            onDeleteTemplate = onDeleteTemplate,
+            onOpenSaveTemplate = { showSaveTemplateDialog = true },
+            onOpenPomodoro = { showPomodoroDialog = true },
+        )
+
+        Spacer(Modifier.height(FocusSpacing.md))
+
+        Box(contentAlignment = Alignment.Center) {
+        FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 256.dp)
         FocusProgressRing(
             progress = ringPreviewProgress,
             size = 228.dp,
@@ -391,18 +468,30 @@ fun HomeScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = timerPreviewText,
-                    style = if (timerPreviewText.length > 5) {
-                        MaterialTheme.typography.displayMedium
-                    } else {
-                        MaterialTheme.typography.displayLarge
+                AnimatedContent(
+                    targetState = timerPreviewText,
+                    transitionSpec = {
+                        val ms = FocusMotion.duration(FocusMotion.FAST_MS, animationsEnabled)
+                        (fadeIn(tween(ms)) + slideInVertically(tween(ms)) { it / 5 }) togetherWith
+                            (fadeOut(tween(ms)) + slideOutVertically(tween(ms)) { -it / 5 })
                     },
-                    color = FocusTheme.palette.textPrimary,
-                    maxLines = 1,
-                )
+                    label = "dialDigitMorph",
+                ) { readout ->
+                    Text(
+                        text = readout,
+                        style = if (readout.length > 5) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
+                        color = FocusTheme.palette.textPrimary,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
-                val minuteBucket = System.currentTimeMillis() / 60_000L
+                var minuteBucket by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(30_000L)
+                        minuteBucket = System.currentTimeMillis() / 60_000L
+                    }
+                }
                 val previewEndText = remember(selectedMinutes, strings.isBangla, minuteBucket) {
                     val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
                     val pat = if (selectedMinutes > 720) "EEE, h:mm a" else "h:mm a"
@@ -417,7 +506,18 @@ fun HomeScreen(
             }
         }
 
+        }
+
         Spacer(Modifier.height(FocusSpacing.section))
+
+        IntentionAndStrictRow(
+            intention = intention,
+            strictForSession = pendingStrictLock,
+            onClickIntention = { showIntentionDialog = true },
+            onToggleStrict = { onPendingStrictLockChange(!pendingStrictLock) },
+        )
+
+        Spacer(Modifier.height(FocusSpacing.sm))
 
         PrimaryActionButton(
             text = h.startFocus,
@@ -477,7 +577,8 @@ fun HomeScreen(
 
         FocusCard(
             padding = 14.dp,
-            modifier = Modifier.tourTarget(tour, "home_today_progress"),
+            hero = true,
+            modifier = Modifier.tourTarget(tour, "home_today_progress").focusEnter(1),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -535,7 +636,7 @@ fun HomeScreen(
 
         FocusCard(
             padding = 0.dp,
-            modifier = Modifier.tourTarget(tour, "home_essentials"),
+            modifier = Modifier.tourTarget(tour, "home_essentials").focusEnter(2),
         ) {
             Row(
                 modifier = Modifier
@@ -545,11 +646,29 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = h.essentialApps,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = FocusTheme.palette.textPrimary,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (blockingMode == BlockingMode.BLOCKLIST) {
+                                if (strings.isBangla) "ব্লক করা অ্যাপ" else "Blocked apps"
+                            } else {
+                                h.essentialApps
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = FocusTheme.palette.textPrimary,
+                        )
+                        StatusPill(
+                            label = if (blockingMode == BlockingMode.BLOCKLIST) {
+                                if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
+                            } else {
+                                if (strings.isBangla) "অনুমোদিত" else "Allowlist"
+                            },
+                            tint = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warning else FocusTheme.palette.accent,
+                            background = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warningSoft else FocusTheme.palette.accentSoft,
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     if (allowedPackages.isNotEmpty() && installedAppsRepository != null) {
                         EssentialAppIconsRow(
@@ -558,7 +677,12 @@ fun HomeScreen(
                         )
                     } else {
                         Text(
-                            text = if (allowedCount == 0) h.callsSystemOnly else "$allowedCount ${h.allowedSuffix}",
+                            text = if (blockingMode == BlockingMode.BLOCKLIST) {
+                                if (allowedCount == 0) (if (strings.isBangla) "কোনো অ্যাপ ব্লক নেই" else "No apps blocked")
+                                else if (strings.isBangla) "$allowedCount টি ব্লক" else "$allowedCount blocked"
+                            } else {
+                                if (allowedCount == 0) h.callsSystemOnly else "$allowedCount ${h.allowedSuffix}"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = FocusTheme.palette.textSecondary,
                             maxLines = 1,
@@ -636,6 +760,40 @@ fun HomeScreen(
                 }
             },
             onDismiss = { showLongSessionConfirm = false },
+        )
+    }
+
+    if (showIntentionDialog) {
+        IntentionInputDialog(
+            initial = intention,
+            onConfirm = {
+                onIntentionChange(it)
+                showIntentionDialog = false
+            },
+            onDismiss = { showIntentionDialog = false },
+        )
+    }
+
+    if (showSaveTemplateDialog) {
+        SaveTemplateDialog(
+            durationMinutes = selectedMinutes,
+            strictLocked = pendingStrictLock,
+            intention = intention,
+            onConfirm = { name ->
+                onSaveTemplate(name, selectedMinutes, pendingStrictLock, intention)
+                showSaveTemplateDialog = false
+            },
+            onDismiss = { showSaveTemplateDialog = false },
+        )
+    }
+
+    if (showPomodoroDialog) {
+        PomodoroSetupDialog(
+            onStart = { f, b, c ->
+                showPomodoroDialog = false
+                onStartPomodoro(f, b, c)
+            },
+            onDismiss = { showPomodoroDialog = false },
         )
     }
 

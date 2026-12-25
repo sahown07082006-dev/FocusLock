@@ -1,5 +1,7 @@
 package com.shawon.focuslock.blocking
 
+import com.shawon.focuslock.domain.model.BlockingMode
+
 enum class BlockDecision {
     ALLOW,
     BLOCK,
@@ -18,6 +20,7 @@ data class BlockEvaluationInput(
     val systemExemptPackages: Set<String>,
     val protectionAvailable: Boolean,
     val blockSettingsInStrictMode: Boolean = false,
+    val blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
 )
 
 object BlockDecisionEngine {
@@ -62,9 +65,17 @@ object BlockDecisionEngine {
         }
 
         if (pkg in input.systemExemptPackages) return BlockDecision.EXEMPT
-        if (pkg in input.allowedPackages) return BlockDecision.ALLOW
-        if (!input.protectionAvailable) return BlockDecision.PROTECTION_UNAVAILABLE
 
-        return BlockDecision.BLOCK
+        return when (input.blockingMode) {
+            BlockingMode.ALLOWLIST -> when {
+                pkg in input.allowedPackages -> BlockDecision.ALLOW
+                !input.protectionAvailable -> BlockDecision.PROTECTION_UNAVAILABLE
+                else -> BlockDecision.BLOCK
+            }
+            BlockingMode.BLOCKLIST -> when {
+                pkg in input.allowedPackages -> if (input.protectionAvailable) BlockDecision.BLOCK else BlockDecision.PROTECTION_UNAVAILABLE
+                else -> BlockDecision.ALLOW
+            }
+        }
     }
 }

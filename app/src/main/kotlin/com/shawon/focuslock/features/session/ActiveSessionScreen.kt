@@ -1,6 +1,7 @@
 package com.shawon.focuslock.features.session
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.AppIcons
+import com.shawon.focuslock.core.designsystem.FocusAmbientHalo
 import com.shawon.focuslock.core.designsystem.FocusBreathingOrb
 import com.shawon.focuslock.core.designsystem.FocusCard
 import com.shawon.focuslock.core.designsystem.FocusCompletionReveal
@@ -69,6 +71,9 @@ fun ActiveSessionScreen(
     dailyExtensionLimit: Int,
     strictModeEnabled: Boolean = false,
     exitCooldownSeconds: Int = 15,
+    blockedAttempts: Int = 0,
+    intention: String? = null,
+    onLockStrictNow: (() -> Unit)? = null,
     flashlightAvailable: Boolean = false,
     flashlightOn: Boolean = false,
     onToggleFlashlight: () -> Unit = {},
@@ -83,7 +88,14 @@ fun ActiveSessionScreen(
     val c = strings.common
     val extensionsRemaining = (dailyExtensionLimit - extensionsUsedToday).coerceAtLeast(0)
     var showParachuteDialog by remember { mutableStateOf(false) }
+    var showLockStrictDialog by remember { mutableStateOf(false) }
     var isSubmittingExit by remember { mutableStateOf(false) }
+    LaunchedEffect(isSubmittingExit) {
+        if (isSubmittingExit) {
+            delay(2_500L)
+            isSubmittingExit = false
+        }
+    }
     var cooldownRemaining by remember { mutableIntStateOf(exitCooldownSeconds.coerceIn(0, 60)) }
 
     LaunchedEffect(showParachuteDialog, exitCooldownSeconds) {
@@ -155,6 +167,24 @@ fun ActiveSessionScreen(
                 }
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ACTIVE_SESSION) })
             }
+            if (!intention.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = intention,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = FocusTheme.palette.textPrimary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (blockedAttempts > 0) {
+                Spacer(Modifier.height(10.dp))
+                StatusPill(
+                    label = if (strings.isBangla) "$blockedAttempts বার বিভ্রান্তি আটকানো" else "$blockedAttempts blocked",
+                    tint = FocusTheme.palette.accent,
+                    background = FocusTheme.palette.accentSoft,
+                    icon = AppIcons.ShieldCheck,
+                )
+            }
             if (!interruptionNotice.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
                 StatusPill(
@@ -179,6 +209,7 @@ fun ActiveSessionScreen(
             snapshotFlow = snapshotFlow,
             endsAtLabel = endsAtLabel,
             isFullyProtected = protectionHealth.status.isFullyProtected,
+            strictModeEnabled = strictModeEnabled,
             timerModifier = Modifier.tourTarget(tour, "session_timer_ring"),
         )
 
@@ -222,6 +253,14 @@ fun ActiveSessionScreen(
                     }
                 }
             } else {
+                if (onLockStrictNow != null) {
+                    SecondaryActionButton(
+                        text = if (strings.isBangla) "এই সেশন কঠোর মোডে লক করুন" else "Lock Strict Mode",
+                        icon = AppIcons.Lock,
+                        contentColor = FocusTheme.palette.accent,
+                        onClick = { showLockStrictDialog = true },
+                    )
+                }
                 SecondaryActionButton(
                     text = "${ss.emergencyExit} ($parachuteTokens ${ss.leftWord})",
                     icon = AppIcons.Parachute,
@@ -231,6 +270,45 @@ fun ActiveSessionScreen(
                 )
             }
         }
+    }
+
+    if (showLockStrictDialog && onLockStrictNow != null) {
+        AlertDialog(
+            onDismissRequest = { showLockStrictDialog = false },
+            shape = RoundedCornerShape(FocusRadius.modal),
+            containerColor = FocusTheme.palette.surface,
+            title = {
+                Text(
+                    text = if (strings.isBangla) "কঠোর মোডে লক করবেন?" else "Lock Strict Mode?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = if (strings.isBangla) {
+                        "এই সেশনটি শেষ না হওয়া পর্যন্ত জরুরি প্রস্থান লক হয়ে যাবে। এটি আর বাতিল করা যাবে না।"
+                    } else {
+                        "Emergency exit will be disabled until this session finishes. This cannot be undone."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLockStrictDialog = false
+                    onLockStrictNow()
+                }) {
+                    Text(if (strings.isBangla) "লক করুন" else "Lock", color = FocusTheme.palette.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLockStrictDialog = false }) {
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
+                }
+            },
+        )
     }
 
     if (showParachuteDialog) {
@@ -327,6 +405,7 @@ private fun SessionCountdownLeaf(
     snapshotFlow: StateFlow<ActiveSessionSnapshot>,
     endsAtLabel: String,
     isFullyProtected: Boolean,
+    strictModeEnabled: Boolean = false,
     timerModifier: Modifier = Modifier,
 ) {
     val snapshot by snapshotFlow.collectAsState()
@@ -342,6 +421,13 @@ private fun SessionCountdownLeaf(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val haloColor = when {
+            !isFullyProtected -> FocusTheme.palette.warning
+            strictModeEnabled -> FocusTheme.palette.warning.copy(alpha = 0.85f)
+            else -> FocusTheme.palette.accent
+        }
+        Box(contentAlignment = Alignment.Center) {
+        FocusAmbientHalo(active = true, color = haloColor, size = 316.dp)
         FocusProgressRing(
             progress = snapshot.progress,
             size = 276.dp,
@@ -370,6 +456,8 @@ private fun SessionCountdownLeaf(
                     color = FocusTheme.palette.textMuted,
                 )
             }
+        }
+
         }
 
         Spacer(Modifier.height(FocusSpacing.xl))
@@ -455,6 +543,24 @@ fun SessionCompletionScreen(
                     FocusDivider()
                     Spacer(Modifier.height(10.dp))
                     CompletionRow(ss.extensionsLabel, "${record.extensionCount}")
+                }
+                if (!record.intention.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    FocusDivider()
+                    Spacer(Modifier.height(10.dp))
+                    CompletionRow(
+                        if (strings.isBangla) "লক্ষ্য" else "Goal",
+                        record.intention,
+                    )
+                }
+                if (record.blockedAttempts > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    FocusDivider()
+                    Spacer(Modifier.height(10.dp))
+                    CompletionRow(
+                        if (strings.isBangla) "বিভ্রান্তি আটকানো" else "Distractions blocked",
+                        "${record.blockedAttempts}",
+                    )
                 }
             }
             Spacer(Modifier.height(FocusSpacing.xxl))

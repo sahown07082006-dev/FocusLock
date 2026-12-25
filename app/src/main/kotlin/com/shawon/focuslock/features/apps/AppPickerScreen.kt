@@ -59,6 +59,7 @@ import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.EmptyStateView
 import com.shawon.focuslock.core.designsystem.FocusChip
 import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusSegmentedControl
 import com.shawon.focuslock.core.designsystem.FocusMotion
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
@@ -74,6 +75,7 @@ import com.shawon.focuslock.core.i18n.PickerStrings
 import com.shawon.focuslock.data.cache.AppCategory
 import com.shawon.focuslock.data.cache.InstalledAppInfo
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
+import com.shawon.focuslock.domain.model.BlockingMode
 
 @Composable
 fun AppPickerScreen(
@@ -82,6 +84,11 @@ fun AppPickerScreen(
     initialSelected: Set<String>,
     installedAppsRepository: InstalledAppsRepository,
     allowAddingNew: Boolean = true,
+    allowRemovingExisting: Boolean = true,
+    blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
+    modeToggleVisible: Boolean = false,
+    modeSwitchLocked: Boolean = false,
+    onModeChange: ((BlockingMode) -> Unit)? = null,
     onSave: (Set<String>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -89,12 +96,13 @@ fun AppPickerScreen(
     val strings = FocusTheme.strings
     val pk = strings.picker
     val c = strings.common
+    val isBlocklist = blockingMode == BlockingMode.BLOCKLIST
     BackHandler(onBack = onBack)
 
     val allApps by installedAppsRepository.apps.collectAsState()
     val isLoading by installedAppsRepository.isLoading.collectAsState()
 
-    var selected by remember(initialSelected) { mutableStateOf(initialSelected) }
+    var selected by remember(initialSelected, blockingMode) { mutableStateOf(initialSelected) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
     AutoStartTourEffect(TourId.APP_PICKER, enabled = !isLoading || allApps.isNotEmpty())
@@ -137,7 +145,7 @@ fun AppPickerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = 8.dp),
                         ) {
-                            if (!allowAddingNew) {
+                            if (!allowAddingNew || !allowRemovingExisting) {
                                 StatusPill(
                                     label = c.locked,
                                     tint = FocusTheme.palette.accent,
@@ -188,7 +196,9 @@ fun AppPickerScreen(
                     )
                     Button(
                         onClick = {
-                            val finalSet = if (allowAddingNew) selected else selected.intersect(initialSelected)
+                            var finalSet = selected
+                            if (!allowAddingNew) finalSet = finalSet.intersect(initialSelected)
+                            if (!allowRemovingExisting) finalSet = finalSet.union(initialSelected)
                             onSave(finalSet)
                         },
                         shape = RoundedCornerShape(FocusRadius.md),
@@ -209,6 +219,47 @@ fun AppPickerScreen(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            if (modeToggleVisible && onModeChange != null) {
+                FocusSegmentedControl(
+                    options = listOf(
+                        if (strings.isBangla) "অনুমোদিত" else "Allowlist",
+                        if (strings.isBangla) "ব্লক তালিকা" else "Blocklist",
+                    ),
+                    selectedIndex = if (isBlocklist) 1 else 0,
+                    onSelected = { idx ->
+                        if (!modeSwitchLocked) {
+                            onModeChange(if (idx == 1) BlockingMode.BLOCKLIST else BlockingMode.ALLOWLIST)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FocusSpacing.screenHorizontal)
+                        .alpha(if (modeSwitchLocked) 0.55f else 1f),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                    modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            if (isBlocklist) {
+                Text(
+                    text = if (strings.isBangla) {
+                        "টিপস: ব্রাউজার দিয়ে সোশ্যাল অ্যাপ এড়াতে চাইলে ব্রাউজারও সিলেক্ট করুন।"
+                    } else {
+                        "Tip: Select browsers too to avoid opening blocked sites on web."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FocusTheme.palette.textMuted,
+                    modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -288,9 +339,13 @@ fun AppPickerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (allowAddingNew) "${filteredApps.size} ${pk.appsCountSuffix}" else pk.addingLocked,
+                    text = when {
+                        !allowAddingNew -> pk.addingLocked
+                        !allowRemovingExisting -> if (strings.isBangla) "ব্লক করা অ্যাপ বাদ দেওয়া লক" else "Removing blocked apps locked"
+                        else -> "${filteredApps.size} ${pk.appsCountSuffix}"
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (allowAddingNew) FocusTheme.palette.textMuted else FocusTheme.palette.accent,
+                    color = if (allowAddingNew && allowRemovingExisting) FocusTheme.palette.textMuted else FocusTheme.palette.accent,
                 )
                 Row {
                     if (allowAddingNew) {
@@ -302,8 +357,8 @@ fun AppPickerScreen(
                         }
                     }
                     TextButton(
-                        onClick = { selected = emptySet() },
-                        enabled = selected.isNotEmpty(),
+                        onClick = { selected = if (allowRemovingExisting) emptySet() else selected.intersect(initialSelected) },
+                        enabled = selected.isNotEmpty() && allowRemovingExisting,
                     ) {
                         Text(pk.clear, color = FocusTheme.palette.textSecondary)
                     }
@@ -351,7 +406,7 @@ fun AppPickerScreen(
                     ) {
                         items(filteredApps, key = { it.packageName }, contentType = { "app_row" }) { app ->
                             val isSelected = app.packageName in selected
-                            val canToggle = isSelected || (allowAddingNew || app.packageName in initialSelected)
+                            val canToggle = if (isSelected) (allowRemovingExisting || app.packageName !in initialSelected) else (allowAddingNew || app.packageName in initialSelected)
                             AppRowItem(
                                 app = app,
                                 isSelected = isSelected,

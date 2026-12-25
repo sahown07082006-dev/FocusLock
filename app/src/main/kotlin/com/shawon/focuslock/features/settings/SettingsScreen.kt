@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,8 @@ import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.i18n.SettingsStrings
 import com.shawon.focuslock.core.permissions.OemGuidanceProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.UserPreferences
 import com.shawon.focuslock.session.CommitmentLockState
@@ -104,6 +108,37 @@ fun SettingsScreen(
 
     LaunchedEffect(activePageName) {
         tour?.dismissTourOnNavigation()
+    }
+
+    val exportFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                writer.write(onExportBackupJson())
+            } ?: error("Could not open file")
+        }.onSuccess {
+            backupStatus = (if (strings.isBangla) "ব্যাকআপ ফাইল সেভ হয়েছে।" else "Backup file saved.") to true
+        }.onFailure { err ->
+            backupStatus = (err.message ?: st.invalidBackupJson) to false
+        }
+    }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val content = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                it.readText()
+            } ?: error("Could not read file")
+            onImportBackupJson(content.trim()).getOrThrow()
+        }.onSuccess { msg ->
+            backupStatus = msg to true
+        }.onFailure { err ->
+            backupStatus = (err.message ?: st.invalidBackupJson) to false
+        }
     }
 
     BackHandler(enabled = activePage != null && tour?.activeTour == null) {
@@ -187,6 +222,12 @@ fun SettingsScreen(
                                 restoreInput = if (clip.trim().startsWith("{")) clip else ""
                                 showRestoreDialog = true
                             },
+                            onSaveBackupFile = {
+                                exportFileLauncher.launch("focuslock-backup-${TimeUtils.todayDayKey()}.json")
+                            },
+                            onLoadBackupFile = {
+                                importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
                             onRestartOnboarding = onRestartOnboarding,
                             onOpenDeleteConfirm = {
                                 if (!lockState.isDestructiveDataLocked) {
@@ -194,7 +235,11 @@ fun SettingsScreen(
                                 }
                             },
                         )
-                        SettingsPage.ABOUT -> AboutSettingsPage()
+                        SettingsPage.ABOUT -> AboutSettingsPage(
+                            prefs = prefs,
+                            resumeRefreshTick = resumeRefreshTick,
+                            onUpdatePrefs = onUpdatePrefs,
+                        )
                     }
                     Spacer(Modifier.height(FocusSpacing.lg))
                 }
@@ -274,8 +319,9 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val appVersion = remember(context) { AppUpdater.currentVersionName(context) }
                     Text(
-                        text = "FocusLock • v1.0",
+                        text = "FocusLock • v$appVersion",
                         style = MaterialTheme.typography.labelSmall,
                         color = FocusTheme.palette.textMuted,
                     )

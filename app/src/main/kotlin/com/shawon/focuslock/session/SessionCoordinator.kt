@@ -11,9 +11,11 @@ import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.data.local.datastore.PreferencesStore
 import com.shawon.focuslock.data.repository.SessionRepository
 import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.SessionExitReason
 import com.shawon.focuslock.domain.model.SessionRecord
 import com.shawon.focuslock.domain.model.SessionStatus
+import com.shawon.focuslock.widgets.FocusWidgetProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -234,6 +236,9 @@ class SessionCoordinator(
         durationMinutes: Int,
         allowedPackagesOverride: Set<String>? = null,
         routineId: String? = null,
+        blockingModeOverride: BlockingMode? = null,
+        intention: String? = null,
+        strictLockedOverride: Boolean = false,
     ): SessionResult {
         awaitInitialRecovery()
         return mutex.withLock {
@@ -248,7 +253,9 @@ class SessionCoordinator(
             val nowWall = clock.wallTimeMillis()
             val nowElapsed = clock.elapsedRealtimeMillis()
             val prefs = preferencesStore.current()
-            val snapshotAllowed = (allowedPackagesOverride ?: prefs.allowedPackages).toSet()
+            val snapshotMode = blockingModeOverride ?: prefs.blockingMode
+            val defaultSet = if (snapshotMode == BlockingMode.BLOCKLIST) prefs.blockedPackages else prefs.allowedPackages
+            val snapshotAllowed = (allowedPackagesOverride ?: defaultSet).toSet()
 
             val active = withContext(Dispatchers.IO) {
                 val preparing = SessionRecord(
@@ -266,6 +273,9 @@ class SessionCoordinator(
                     routineId = routineId,
                     dayKey = TimeUtils.dayKeyFromMillis(nowWall),
                     bootCount = readBootCount(),
+                    blockingMode = snapshotMode,
+                    intention = intention?.trim()?.takeIf { it.isNotEmpty() }?.take(60),
+                    strictLocked = strictLockedOverride || prefs.strictModeEnabled,
                 )
                 sessionRepository.saveSession(preparing)
                 preparing.copy(status = SessionStatus.ACTIVE).also { sessionRepository.saveSession(it) }
@@ -365,7 +375,7 @@ class SessionCoordinator(
         if (record.status.isTerminal) {
             return@withLock SessionResult.Error("Session has already ended.")
         }
-        if (preferencesStore.current().strictModeEnabled) {
+        if (preferencesStore.current().strictModeEnabled || record.strictLocked) {
             return@withLock SessionResult.Error("Strict Mode is active for this session.")
         }
         val consumed = withContext(Dispatchers.IO) { preferencesStore.consumeParachuteToken() }
@@ -381,6 +391,19 @@ class SessionCoordinator(
             actualElapsedMs = elapsed,
         )
         SessionResult.Success(ended)
+    }
+
+    suspend fun lockStrictModeNow(): SessionResult = mutex.withLock {
+        val record = _state.value.record ?: return@withLock SessionResult.Error("No active session.")
+        if (record.status != SessionStatus.ACTIVE) {
+            return@withLock SessionResult.Error("Only active sessions can be locked.")
+        }
+        val updated = withContext(Dispatchers.IO) {
+            record.copy(strictLocked = true).also { sessionRepository.saveSession(it) }
+        }
+        _state.value = _state.value.copy(record = updated)
+        onProtectionRefresh()
+        SessionResult.Success(updated)
     }
 
     fun syncServiceMode() {
@@ -406,7 +429,7 @@ class SessionCoordinator(
         startError: String? = null,
         interruptionNotice: String? = null,
     ) {
-        blockingControllerProvider().activate()
+        blockingControllerProvider().activate(active.blockedAttempts)
         SessionWatchdog.dismissWarningNotification(context)
         SessionWatchdog.scheduleSessionAlarms(context, active.plannedEndWallMs)
         val extToday = withContext(Dispatchers.IO) {
@@ -427,6 +450,7 @@ class SessionCoordinator(
         lastNotificationMinute = -1L
         lastPersistedMinute = elapsed / 300_000L
         onProtectionRefresh()
+        FocusWidgetProvider.requestRefresh(context)
         startTicker()
     }
 
@@ -456,7 +480,7 @@ class SessionCoordinator(
                         val updatedRecord = if (elapsedBucket != lastPersistedMinute) {
                             lastPersistedMinute = elapsedBucket
                             withContext(Dispatchers.IO) {
-                                rec.copy(actualElapsedMs = elapsed).also { sessionRepository.saveSession(it) }
+                                rec.copy(actualElapsedMs = elapsed, blockedAttempts = maxOf(rec.blockedAttempts, blockingControllerProvider().state.value.blockedAttemptCount)).also { sessionRepository.saveSession(it) }
                             }
                         } else {
                             rec
@@ -510,12 +534,14 @@ class SessionCoordinator(
         }
 
         return withContext(NonCancellable) {
+            val totalBlocked = maxOf(record.blockedAttempts, blockingControllerProvider().state.value.blockedAttemptCount)
             val finalRecord = record.copy(
                 status = targetStatus,
                 exitReason = exitReason,
                 usedParachute = usedParachute,
                 actualElapsedMs = actualElapsedMs.coerceIn(0L, record.plannedDurationMs),
                 completedWallMs = clock.wallTimeMillis(),
+                blockedAttempts = totalBlocked,
             )
             val extToday = withContext(Dispatchers.IO) {
                 sessionRepository.saveSession(finalRecord)
@@ -525,6 +551,14 @@ class SessionCoordinator(
             SessionWatchdog.cancel(context)
             serviceBridge.stop()
             onSessionEndedHook()
+            if (targetStatus == SessionStatus.COMPLETED && preferencesStore.current().soundEnabled) {
+                SessionFeedback.playCompletionChime(context)
+            }
+            if (targetStatus == SessionStatus.COMPLETED) {
+                PomodoroManager.onFocusCycleCompleted(context)
+            } else if (targetStatus == SessionStatus.CANCELLED) {
+                PomodoroManager.cancel(context)
+            }
 
             _state.value = ActiveSessionSnapshot(
                 record = null,
@@ -534,6 +568,7 @@ class SessionCoordinator(
                 lastCompletedRecord = finalRecord,
             )
             onProtectionRefresh()
+            FocusWidgetProvider.requestRefresh(context)
             finalRecord
         }
     }

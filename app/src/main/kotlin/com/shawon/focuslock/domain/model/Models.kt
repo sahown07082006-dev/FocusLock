@@ -12,6 +12,17 @@ enum class AppLanguage {
     }
 }
 
+enum class BlockingMode {
+    ALLOWLIST,
+    BLOCKLIST;
+
+    companion object {
+        fun safeValueOf(raw: String?): BlockingMode {
+            return entries.firstOrNull { it.name == raw } ?: ALLOWLIST
+        }
+    }
+}
+
 enum class ThemeMode {
     DARK,
     LIGHT,
@@ -134,6 +145,10 @@ data class SessionRecord(
     val routineId: String? = null,
     val dayKey: String,
     val bootCount: Int = -1,
+    val blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
+    val blockedAttempts: Int = 0,
+    val intention: String? = null,
+    val strictLocked: Boolean = false,
 )
 
 data class Routine(
@@ -148,6 +163,7 @@ data class Routine(
     val lastTriggeredDayKey: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
     val lockedUntilWallMs: Long? = null,
+    val blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
 ) {
     fun isLocked(nowWallMs: Long = System.currentTimeMillis()): Boolean =
         (lockedUntilWallMs ?: 0L) > nowWallMs
@@ -194,6 +210,8 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val focusGoal: FocusGoal = FocusGoal.WORK,
     val allowedPackages: Set<String> = emptySet(),
+    val blockedPackages: Set<String> = emptySet(),
+    val blockingMode: BlockingMode = BlockingMode.ALLOWLIST,
     val parachuteTokens: Int = 3,
     val maxParachuteTokens: Int = 3,
     val lastParachuteRefillDayKey: String? = null,
