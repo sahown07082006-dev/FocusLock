@@ -134,7 +134,21 @@ fun RoutineEditorScreen(
     val strings = FocusTheme.strings
     val rt = strings.routines
     val c = strings.common
-    BackHandler(onBack = onBack)
+    val initialDraft = remember(draft.id) { draft }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasUnsavedChanges = !draft.isLocked() && (
+        draft.name != initialDraft.name ||
+            draft.startHour != initialDraft.startHour ||
+            draft.startMinute != initialDraft.startMinute ||
+            draft.durationMinutes != initialDraft.durationMinutes ||
+            draft.repeatDays != initialDraft.repeatDays ||
+            draft.allowedPackages != initialDraft.allowedPackages ||
+            draft.blockingMode != initialDraft.blockingMode
+        )
+    val handleBack = {
+        if (hasUnsavedChanges) showDiscardDialog = true else onBack()
+    }
+    BackHandler(onBack = handleBack)
     val now = System.currentTimeMillis()
     val isLocked = !draft.isNew && draft.isLocked(now)
     val lockRemainingMs = ((draft.lockedUntilWallMs ?: 0L) - now).coerceAtLeast(0L)
@@ -161,7 +175,7 @@ fun RoutineEditorScreen(
                         draft.isNew -> rt.newRoutineTitle
                         else -> rt.editRoutineTitle
                     },
-                    onBack = onBack,
+                    onBack = handleBack,
                     trailing = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -256,12 +270,11 @@ fun RoutineEditorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = FocusTheme.palette.accent,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .clip(RoundedCornerShape(FocusRadius.md))
+                                .background(if (isLocked) FocusTheme.palette.surface else FocusTheme.palette.accentSoft.copy(alpha = 0.7f))
                                 .clickable(enabled = !isLocked) {
                                     TimePickerDialog(
                                         context,
@@ -273,8 +286,23 @@ fun RoutineEditorScreen(
                                         false,
                                     ).show()
                                 }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = TimeUtils.formatTimeOfDay(draft.startHour, draft.startMinute),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = FocusTheme.palette.accent,
+                            )
+                            if (!isLocked) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = AppIcons.Edit,
+                                    contentDescription = null,
+                                    tint = FocusTheme.palette.accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
                         if (!isLocked) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TimeAdjustChip("-1h") {
@@ -306,18 +334,32 @@ fun RoutineEditorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = TimeUtils.formatDurationMinutes(draft.durationMinutes, strings.time),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = FocusTheme.palette.textPrimary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(FocusRadius.sm))
+                                .clip(RoundedCornerShape(FocusRadius.md))
+                                .background(if (isLocked) FocusTheme.palette.surface else FocusTheme.palette.surfaceElevated)
                                 .clickable(enabled = !isLocked) {
                                     customDurationInput = draft.durationMinutes.toString()
                                     showDurationDialog = true
                                 }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = TimeUtils.formatDurationMinutes(draft.durationMinutes, strings.time),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = FocusTheme.palette.textPrimary,
+                            )
+                            if (!isLocked) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = AppIcons.Edit,
+                                    contentDescription = null,
+                                    tint = FocusTheme.palette.textSecondary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
                         if (!isLocked) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TimeAdjustChip("-15m") {
@@ -481,27 +523,34 @@ fun RoutineEditorScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    lockOptions.forEach { minutes ->
-                        val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(FocusRadius.sm))
-                                .background(FocusTheme.palette.surfaceElevated)
-                                .clickable { pendingLockMinutes = minutes }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    lockOptions.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = if (isLocked) "+$label" else label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = FocusTheme.palette.textPrimary,
-                                maxLines = 1,
-                            )
+                            rowItems.forEach { minutes ->
+                                val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(FocusRadius.sm))
+                                        .background(FocusTheme.palette.surfaceElevated)
+                                        .clickable { pendingLockMinutes = minutes }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (isLocked) "+$label" else label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = FocusTheme.palette.textPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            repeat(3 - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -531,6 +580,41 @@ fun RoutineEditorScreen(
 
             Spacer(Modifier.height(FocusSpacing.xs))
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            shape = RoundedCornerShape(FocusRadius.modal),
+            containerColor = FocusTheme.palette.surface,
+            title = {
+                Text(
+                    text = if (strings.isBangla) "পরিবর্তন বাদ দেবেন?" else "Discard changes?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = if (strings.isBangla) "আপনার করা পরিবর্তনগুলো সেভ হয়নি।" else "Your edits to this routine have not been saved.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    onBack()
+                }) {
+                    Text(if (strings.isBangla) "বাদ দিন" else "Discard", color = FocusTheme.palette.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
+                }
+            },
+        )
     }
 
     if (showDurationDialog) {

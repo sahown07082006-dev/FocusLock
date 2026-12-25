@@ -185,27 +185,31 @@ fun ProtectionSettingsPage(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                lockOptions.forEach { minutes ->
-                    val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(FocusRadius.sm))
-                            .background(FocusTheme.palette.surfaceElevated)
-                            .clickable { pendingLockMinutes = minutes }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                lockOptions.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = if (uninstallLocked) "+$label" else label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FocusTheme.palette.textPrimary,
-                            maxLines = 1,
-                        )
+                        rowItems.forEach { minutes ->
+                            val label = TimeUtils.formatDurationMinutes(minutes, strings.time)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(FocusRadius.sm))
+                                    .background(FocusTheme.palette.surfaceElevated)
+                                    .clickable { pendingLockMinutes = minutes }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (uninstallLocked) "+$label" else label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = FocusTheme.palette.textPrimary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -961,6 +965,13 @@ fun PrivacyDataSettingsPage(
                 color = if (ok) FocusTheme.palette.success else FocusTheme.palette.danger,
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (FocusTheme.strings.isBangla) "সতর্কতা" else "Danger zone",
+            style = MaterialTheme.typography.labelMedium,
+            color = FocusTheme.palette.danger,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1063,6 +1074,27 @@ fun AboutSettingsPage(
                         tint = FocusTheme.palette.textMuted,
                     )
                 },
+            )
+        }
+
+        FocusCard(
+            padding = FocusSpacing.lg,
+            containerColor = FocusTheme.palette.surfaceElevated,
+        ) {
+            Text(
+                text = if (strings.isBangla) "দ্রুত অ্যাক্সেস (Quick Access)" else "Quick access",
+                style = MaterialTheme.typography.titleMedium,
+                color = FocusTheme.palette.textPrimary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (strings.isBangla) {
+                    "নোটিফিকেশন প্যানেলের Edit মেনু থেকে FocusLock Quick Tile যোগ করুন, অথবা হোম স্ক্রিনে FocusLock Widget বসিয়ে ১ ট্যাপে সেশন শুরু করুন।"
+                } else {
+                    "Add the FocusLock Quick Settings tile from your shade's Edit menu, or place the FocusLock Home Screen widget for 1-tap sessions."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = FocusTheme.palette.textSecondary,
             )
         }
     }

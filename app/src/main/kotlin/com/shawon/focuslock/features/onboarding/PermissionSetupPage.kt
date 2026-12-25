@@ -32,6 +32,7 @@ import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.PrimaryActionButton
+import com.shawon.focuslock.core.designsystem.SectionHeader
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.LocalTourController
@@ -72,6 +73,7 @@ fun PermissionSetupPage(
         Text(ob.permsSub, style = MaterialTheme.typography.bodyMedium, color = FocusTheme.palette.textSecondary)
         Spacer(Modifier.height(4.dp))
 
+        SectionHeader(title = if (isBn) "১. আবশ্যক অনুমতি" else "1. ESSENTIAL")
         PermissionSetupCard(
             title = ob.permAccTitle,
             badge = ob.badgeRecommended,
@@ -123,6 +125,8 @@ fun PermissionSetupPage(
             modifier = Modifier.tourTarget(tour, "perm_notifications"),
         )
 
+        Spacer(Modifier.height(6.dp))
+        SectionHeader(title = if (isBn) "২. ঐচ্ছিক ও অতিরিক্ত সুরক্ষা" else "2. OPTIONAL & ADVANCED")
         Column(
             modifier = Modifier.fillMaxWidth().tourTarget(tour, "perm_optional_group"),
             verticalArrangement = Arrangement.spacedBy(10.dp),

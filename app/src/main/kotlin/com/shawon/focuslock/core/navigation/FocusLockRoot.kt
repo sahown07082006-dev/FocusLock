@@ -5,7 +5,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +24,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +52,11 @@ import com.shawon.focuslock.core.designsystem.FocusDivider
 import com.shawon.focuslock.core.designsystem.FocusLockTheme
 import com.shawon.focuslock.core.designsystem.FocusMotion
 import com.shawon.focuslock.core.designsystem.FocusRadius
+import com.shawon.focuslock.core.designsystem.FocusSegmentedControl
+import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.guidance.GuidanceContent
+import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.GuidedTourHostOverlay
 import com.shawon.focuslock.core.guidance.LearnScreenDialog
 import com.shawon.focuslock.core.guidance.LocalTourController
@@ -86,16 +98,14 @@ import kotlinx.coroutines.launch
 private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Home", AppIcons.Home),
     ROUTINES("Routines", AppIcons.Routine),
-    INSIGHTS("Insights", AppIcons.Progress),
-    PROGRESS("Progress", AppIcons.Trophy),
+    STATS("Stats", AppIcons.Progress),
     SETTINGS("Settings", AppIcons.Settings),
 }
 
 private fun MainTab.localizedLabel(strings: com.shawon.focuslock.core.i18n.AppStrings): String = when (this) {
     MainTab.HOME -> strings.nav.home
     MainTab.ROUTINES -> strings.nav.routines
-    MainTab.INSIGHTS -> strings.nav.insights
-    MainTab.PROGRESS -> strings.nav.progress
+    MainTab.STATS -> if (strings.isBangla) "অগ্রগতি" else "Stats"
     MainTab.SETTINGS -> strings.nav.settings
 }
 
@@ -205,11 +215,13 @@ fun FocusLockRoot(
     }
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    var statsSubTab by rememberSaveable { mutableIntStateOf(0) }
     var pickerTarget by rememberSaveable { mutableStateOf(AppPickerTarget.NONE) }
     var routineDraft by remember { mutableStateOf<RoutineEditorDraft?>(null) }
     var showSessionHealthDialog by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     var homeSelectedMinutes by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes.coerceIn(1, 4320)) }
     var lastDefaultDuration by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes) }
     var homeIntention by rememberSaveable { mutableStateOf("") }
@@ -483,6 +495,7 @@ fun FocusLockRoot(
                         val liveSnapshot = container.sessionCoordinator.state.value
                         Scaffold(
                             containerColor = FocusTheme.palette.background,
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
                             bottomBar = {
                                 Column {
                                     FocusDivider()
@@ -562,7 +575,7 @@ fun FocusLockRoot(
                                                     strictLockedOverride = capturedStrict,
                                                 )
                                                 if (res is SessionResult.Error) {
-                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                    snackbarHostState.showSnackbar(res.message)
                                                 } else {
                                                     homeIntention = ""
                                                     homePendingStrict = false
@@ -646,20 +659,71 @@ fun FocusLockRoot(
                                         },
                                         onOpenExactAlarmSettings = { PermissionManager.openExactAlarmSettings(context) },
                                     )
-                                    MainTab.INSIGHTS -> InsightsScreen(
-                                        stats = stats,
-                                        dailyGoalMinutes = prefs.dailyGoalMinutes,
-                                        parachuteTokens = prefs.parachuteTokens,
-                                        maxParachuteTokens = prefs.maxParachuteTokens,
-                                        recentSessions = history,
-                                    )
-                                    MainTab.PROGRESS -> ProgressScreen(
-                                        stats = stats,
-                                        dailyGoalMinutes = prefs.dailyGoalMinutes,
-                                        parachuteTokens = prefs.parachuteTokens,
-                                        maxParachuteTokens = prefs.maxParachuteTokens,
-                                        showTitle = true,
-                                    )
+                                    MainTab.STATS -> {
+                                        val ins = rootStrings.insights
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        start = FocusSpacing.screenHorizontal,
+                                                        end = FocusSpacing.screenHorizontal,
+                                                        top = FocusSpacing.md,
+                                                    ),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = if (statsSubTab == 0) AppIcons.Progress else AppIcons.Trophy,
+                                                        contentDescription = null,
+                                                        tint = FocusTheme.palette.textPrimary,
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Text(
+                                                        text = if (statsSubTab == 0) ins.insightsTitle else ins.progressTitle,
+                                                        style = MaterialTheme.typography.headlineMedium,
+                                                        color = FocusTheme.palette.textPrimary,
+                                                    )
+                                                }
+                                                HelpIconButton(
+                                                    onClick = {
+                                                        tourController.openHelpMenu(
+                                                            if (statsSubTab == 0) TourId.INSIGHTS else TourId.PROGRESS,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            Spacer(Modifier.height(FocusSpacing.sm))
+                                            FocusSegmentedControl(
+                                                options = listOf(ins.insightsTitle, ins.progressTitle),
+                                                selectedIndex = statsSubTab,
+                                                onSelected = { statsSubTab = it },
+                                                modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
+                                            )
+                                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                                if (statsSubTab == 0) {
+                                                    InsightsScreen(
+                                                        stats = stats,
+                                                        dailyGoalMinutes = prefs.dailyGoalMinutes,
+                                                        parachuteTokens = prefs.parachuteTokens,
+                                                        maxParachuteTokens = prefs.maxParachuteTokens,
+                                                        recentSessions = history,
+                                                        showTitle = false,
+                                                    )
+                                                } else {
+                                                    ProgressScreen(
+                                                        stats = stats,
+                                                        dailyGoalMinutes = prefs.dailyGoalMinutes,
+                                                        parachuteTokens = prefs.parachuteTokens,
+                                                        maxParachuteTokens = prefs.maxParachuteTokens,
+                                                        showTitle = false,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     MainTab.SETTINGS -> SettingsScreen(
                                         prefs = prefs,
                                         protectionHealth = health,

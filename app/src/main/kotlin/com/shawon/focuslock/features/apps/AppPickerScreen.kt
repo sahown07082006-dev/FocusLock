@@ -105,20 +105,22 @@ fun AppPickerScreen(
     var selected by remember(initialSelected, blockingMode) { mutableStateOf(initialSelected) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    var showSelectedOnly by remember { mutableStateOf(false) }
     AutoStartTourEffect(TourId.APP_PICKER, enabled = !isLoading || allApps.isNotEmpty())
 
     LaunchedEffect(Unit) {
         installedAppsRepository.loadApps(forceRefresh = false)
     }
 
-    val filteredApps = remember(allApps, searchQuery, selectedCategory) {
+    val filteredApps = remember(allApps, searchQuery, selectedCategory, showSelectedOnly, selected) {
         val q = searchQuery.trim().lowercase()
         allApps.filter { app ->
-            val catMatch = selectedCategory == null || app.category == selectedCategory
+            val selMatch = !showSelectedOnly || app.packageName in selected
+            val catMatch = showSelectedOnly || selectedCategory == null || app.category == selectedCategory
             val queryMatch = q.isEmpty() ||
                 app.label.lowercase().contains(q) ||
                 app.packageName.lowercase().contains(q)
-            catMatch && queryMatch
+            selMatch && catMatch && queryMatch
         }
     }
 
@@ -247,19 +249,19 @@ fun AppPickerScreen(
                 )
                 Spacer(Modifier.height(6.dp))
             }
-            if (isBlocklist) {
-                Text(
-                    text = if (strings.isBangla) {
-                        "টিপস: ব্রাউজার দিয়ে সোশ্যাল অ্যাপ এড়াতে চাইলে ব্রাউজারও সিলেক্ট করুন।"
-                    } else {
-                        "Tip: Select browsers too to avoid opening blocked sites on web."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = FocusTheme.palette.textMuted,
-                    modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
-                )
-                Spacer(Modifier.height(8.dp))
-            }
+            Text(
+                text = if (isBlocklist) {
+                    if (strings.isBangla) "টিপস: ওয়েবে ব্লক সাইট এড়াতে ব্রাউজারও ব্লক করুন • কল/কিবোর্ড/ঘড়ি সবসময় খোলা।"
+                    else "Tip: Block browsers too for web sites • Calls, keyboard & clock stay exempt."
+                } else {
+                    if (strings.isBangla) "সবসময় অনুমোদিত: কল, কিবোর্ড, ঘড়ি ও ক্যালকুলেটর।"
+                    else "Always allowed: Calls, keyboard, clock & calculator."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = FocusTheme.palette.textMuted,
+                modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
+            )
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -314,15 +316,29 @@ fun AppPickerScreen(
                     item(key = "all") {
                         FocusChip(
                             label = pk.allCategory,
-                            selected = selectedCategory == null,
-                            onClick = { selectedCategory = null },
+                            selected = !showSelectedOnly && selectedCategory == null,
+                            onClick = {
+                                showSelectedOnly = false
+                                selectedCategory = null
+                            },
+                        )
+                    }
+                    item(key = "selected_only") {
+                        FocusChip(
+                            label = if (strings.isBangla) "নির্বাচিত (${selected.size})" else "Selected (${selected.size})",
+                            selected = showSelectedOnly,
+                            onClick = {
+                                showSelectedOnly = !showSelectedOnly
+                                if (showSelectedOnly) selectedCategory = null
+                            },
                         )
                     }
                     items(availableCategories, key = { it.name }) { category ->
                         FocusChip(
                             label = category.localizedLabel(pk),
-                            selected = selectedCategory == category,
+                            selected = !showSelectedOnly && selectedCategory == category,
                             onClick = {
+                                showSelectedOnly = false
                                 selectedCategory = if (selectedCategory == category) null else category
                             },
                         )
@@ -392,10 +408,11 @@ fun AppPickerScreen(
                         icon = AppIcons.Search,
                         title = pk.noMatchingTitle,
                         subtitle = pk.noMatchingSub,
-                        actionText = if (searchQuery.isNotEmpty() || selectedCategory != null) pk.resetFilters else null,
+                        actionText = if (searchQuery.isNotEmpty() || selectedCategory != null || showSelectedOnly) pk.resetFilters else null,
                         onAction = {
                             searchQuery = ""
                             selectedCategory = null
+                            showSelectedOnly = false
                         },
                     )
                 }
@@ -410,6 +427,7 @@ fun AppPickerScreen(
                             AppRowItem(
                                 app = app,
                                 isSelected = isSelected,
+                                isBlocklist = isBlocklist,
                                 canToggle = canToggle,
                                 installedAppsRepository = installedAppsRepository,
                                 onToggle = {
@@ -432,6 +450,7 @@ fun AppPickerScreen(
 private fun AppRowItem(
     app: InstalledAppInfo,
     isSelected: Boolean,
+    isBlocklist: Boolean = false,
     canToggle: Boolean,
     installedAppsRepository: InstalledAppsRepository,
     onToggle: () -> Unit,
@@ -447,8 +466,10 @@ private fun AppRowItem(
 
     val animate = FocusTheme.animationsEnabled
     val duration = FocusMotion.duration(FocusMotion.FAST_MS, animate)
+    val activeBg = if (isBlocklist) FocusTheme.palette.dangerSoft.copy(alpha = 0.55f) else FocusTheme.palette.accentSoft.copy(alpha = 0.45f)
+    val activeAccent = if (isBlocklist) FocusTheme.palette.danger else FocusTheme.palette.accent
     val rowBg by animateColorAsState(
-        targetValue = if (isSelected) FocusTheme.palette.accentSoft.copy(alpha = 0.45f) else FocusTheme.palette.background,
+        targetValue = if (isSelected) activeBg else FocusTheme.palette.background,
         animationSpec = tween(duration, easing = FocusMotion.Easing),
         label = "appRowBg",
     )
@@ -506,11 +527,11 @@ private fun AppRowItem(
             modifier = Modifier
                 .size(21.dp)
                 .clip(checkShape)
-                .background(if (isSelected) FocusTheme.palette.accent else FocusTheme.palette.surface)
+                .background(if (isSelected) activeAccent else FocusTheme.palette.surface)
                 .border(
                     BorderStroke(
                         width = 1.25.dp,
-                        color = if (isSelected) FocusTheme.palette.accent else FocusTheme.palette.surfaceStroke,
+                        color = if (isSelected) activeAccent else FocusTheme.palette.surfaceStroke,
                     ),
                     shape = checkShape,
                 ),
@@ -518,9 +539,9 @@ private fun AppRowItem(
         ) {
             if (isSelected) {
                 Icon(
-                    imageVector = AppIcons.Check,
+                    imageVector = if (isBlocklist) AppIcons.Close else AppIcons.Check,
                     contentDescription = FocusTheme.strings.picker.selectedCd,
-                    tint = FocusTheme.palette.onAccent,
+                    tint = if (isBlocklist) FocusTheme.palette.textPrimary else FocusTheme.palette.onAccent,
                     modifier = Modifier
                         .size(14.dp)
                         .graphicsLayer {

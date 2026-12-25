@@ -21,7 +21,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.shawon.focuslock.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +63,7 @@ private val DarkPalette = FocusPalette(
     surfaceStroke = Color(0xFF2A362E),
     textPrimary = Color(0xFFF0F5F0),
     textSecondary = Color(0xFFA0AEA3),
-    textMuted = Color(0xFF6F7E73),
+    textMuted = Color(0xFF85968A),
     accent = Color(0xFFA5D6AE),
     accentSoft = Color(0x22A5D6AE),
     onAccent = Color(0xFF0E1D13),
@@ -116,76 +118,84 @@ object FocusRadius {
     val pill = 999.dp
 }
 
+val FocusFontFamily = FontFamily(
+    Font(R.font.hind_siliguri_light, FontWeight.Light),
+    Font(R.font.hind_siliguri_regular, FontWeight.Normal),
+    Font(R.font.hind_siliguri_medium, FontWeight.Medium),
+    Font(R.font.hind_siliguri_semibold, FontWeight.SemiBold),
+    Font(R.font.hind_siliguri_bold, FontWeight.Bold),
+)
+
 private val FocusTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Light,
         fontSize = 60.sp,
-        lineHeight = 64.sp,
-        letterSpacing = (-2.0).sp,
+        lineHeight = 68.sp,
+        letterSpacing = (-1.6).sp,
         fontFeatureSettings = "tnum",
     ),
     displayMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-1.0).sp,
+        lineHeight = 44.sp,
+        letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.15).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
-        lineHeight = 20.sp,
+        lineHeight = 23.sp,
         letterSpacing = 0.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
+        lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
+        lineHeight = 21.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 18.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.25.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FocusFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.35.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.25.sp,
     ),
 )
 

@@ -384,20 +384,32 @@ private fun RoutineCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                StatusPill(
-                    label = if (routine.blockingMode == BlockingMode.BLOCKLIST) {
-                        if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
-                    } else {
-                        if (strings.isBangla) "অনুমোদিত" else "Allowlist"
-                    },
-                    tint = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warning else FocusTheme.palette.accent,
-                    background = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warningSoft else FocusTheme.palette.accentSoft,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusPill(
+                        label = if (routine.blockingMode == BlockingMode.BLOCKLIST) {
+                            if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
+                        } else {
+                            if (strings.isBangla) "অনুমোদিত" else "Allowlist"
+                        },
+                        tint = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.danger else FocusTheme.palette.accent,
+                        background = if (routine.blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.dangerSoft else FocusTheme.palette.accentSoft,
+                    )
+                    if (!isLocked) {
+                        Text(
+                            text = if (routine.allowedPackages.isEmpty()) rt.defaultApps else "${routine.allowedPackages.size} ${rt.appsCountSuffix}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.textMuted,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 if (isLocked) {
                     StatusPill(
                         label = "${strings.common.locked} • ${TimeUtils.formatDurationMillisShort(lockRemainingMs, strings.time)}",
@@ -411,12 +423,6 @@ private fun RoutineCard(
                         tint = FocusTheme.palette.textSecondary,
                         background = FocusTheme.palette.surfaceElevated,
                         icon = AppIcons.Clock,
-                    )
-                } else {
-                    Text(
-                        text = if (routine.allowedPackages.isEmpty()) rt.defaultApps else "${routine.allowedPackages.size} ${rt.appsCountSuffix}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FocusTheme.palette.textMuted,
                     )
                 }
             }

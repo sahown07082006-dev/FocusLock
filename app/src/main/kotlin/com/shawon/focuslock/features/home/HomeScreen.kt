@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -300,235 +301,208 @@ fun HomeScreen(
             }
         }
 
-        if (availableUpdate != null) {
-            Spacer(Modifier.height(FocusSpacing.md))
-            FocusCard(
-                padding = 12.dp,
-                containerColor = FocusTheme.palette.accentSoft,
-                strokeColor = FocusTheme.palette.accent.copy(alpha = 0.45f),
-                accentEdgeColor = FocusTheme.palette.accent,
-                onClick = onOpenUpdate,
-                modifier = Modifier.focusEnter(0),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+        // Single highest-priority banner: Recovery > Pomodoro Break > Update Available
+        when {
+            sessionSnapshot.needsRecovery && sessionSnapshot.record != null -> {
+                Spacer(Modifier.height(FocusSpacing.md))
+                FocusCard(
+                    padding = FocusSpacing.md,
+                    containerColor = FocusTheme.palette.warningSoft,
+                    strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
+                    accentEdgeColor = FocusTheme.palette.warning,
+                    modifier = Modifier.tourTarget(tour, "home_recovery_card").focusEnter(0),
                 ) {
+                    Text(
+                        text = h.interruptedSession,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = sessionSnapshot.interruptionNotice
+                            ?: "${TimeUtils.formatCountdown(sessionSnapshot.remainingMillis)} ${c.remaining}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                    Spacer(Modifier.height(FocusSpacing.md))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryActionButton(
+                            text = h.resume,
+                            onClick = onResumeRecovered,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SecondaryActionButton(
+                            text = c.finish,
+                            onClick = onDismissRecovered,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            pomodoroState.phase == PomodoroPhase.BREAK -> {
+                Spacer(Modifier.height(FocusSpacing.md))
+                PomodoroBreakCard(
+                    pomodoroState = pomodoroState,
+                    onStartNextNow = onSkipPomodoroBreak,
+                    onCancel = onCancelPomodoro,
+                )
+            }
+            availableUpdate != null -> {
+                Spacer(Modifier.height(FocusSpacing.md))
+                FocusCard(
+                    padding = 12.dp,
+                    containerColor = FocusTheme.palette.accentSoft,
+                    strokeColor = FocusTheme.palette.accent.copy(alpha = 0.45f),
+                    accentEdgeColor = FocusTheme.palette.accent,
+                    onClick = onOpenUpdate,
+                    modifier = Modifier.focusEnter(0),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Refresh,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isBangla) "নতুন আপডেট: v${availableUpdate.latestVersion}" else "Update available: v${availableUpdate.latestVersion}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = FocusTheme.palette.textPrimary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = if (strings.isBangla) "নতুন কী আছে দেখতে ও আপডেট করতে ট্যাপ করুন" else "Tap to see what's new & update",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FocusTheme.palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onDismissUpdate),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Close,
+                                contentDescription = strings.common.close,
+                                tint = FocusTheme.palette.textMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(FocusSpacing.md))
+
+        // Hero watch dial
+        Box(contentAlignment = Alignment.Center) {
+            FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 244.dp)
+            FocusProgressRing(
+                progress = ringPreviewProgress,
+                size = 216.dp,
+                strokeWidth = 9.dp,
+                indicatorColor = FocusTheme.palette.accent,
+                showThumb = selectedMinutes <= 120,
+                modifier = Modifier
+                    .tourTarget(tour, "home_dial")
+                    .graphicsLayer {
+                        scaleX = dialScale.value
+                        scaleY = dialScale.value
+                    }
+                    .clip(CircleShape)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragEnd = { scrollRulerTo(latestMinutes) },
+                        ) { change, _ ->
+                            change.consume()
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dx = change.position.x - cx
+                            val dy = change.position.y - cy
+                            if (dx * dx + dy * dy < 900f) return@detectDragGestures
+                            var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
+                            if (deg < 0.0) deg += 360.0
+                            val raw = ((deg / 360.0) * 120.0).roundToInt().coerceIn(5, 120)
+                            val snapped = (((raw + 2) / 5) * 5).coerceIn(5, 120)
+                            if (snapped != latestMinutes) {
+                                selectedMinutes = snapped
+                                if (latestHaptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    }
+                    .clickable {
+                        customInput = selectedMinutes.toString()
+                        showCustomDialog = true
+                    },
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = AppIcons.Refresh,
+                        imageVector = AppIcons.Leaf,
                         contentDescription = null,
                         tint = FocusTheme.palette.accent,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(Modifier.height(4.dp))
+                    AnimatedContent(
+                        targetState = timerPreviewText,
+                        transitionSpec = {
+                            val ms = FocusMotion.duration(FocusMotion.FAST_MS, animationsEnabled)
+                            (fadeIn(tween(ms)) + slideInVertically(tween(ms)) { it / 5 }) togetherWith
+                                (fadeOut(tween(ms)) + slideOutVertically(tween(ms)) { -it / 5 })
+                        },
+                        label = "dialDigitMorph",
+                    ) { readout ->
                         Text(
-                            text = if (strings.isBangla) "নতুন আপডেট: v${availableUpdate.latestVersion}" else "Update available: v${availableUpdate.latestVersion}",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = readout,
+                            style = if (readout.length > 5) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
                             color = FocusTheme.palette.textPrimary,
                             maxLines = 1,
                         )
-                        Text(
-                            text = if (strings.isBangla) "নতুন কী আছে দেখতে ও আপডেট করতে ট্যাপ করুন" else "Tap to see what's new & update",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FocusTheme.palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onDismissUpdate),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Close,
-                            contentDescription = strings.common.close,
-                            tint = FocusTheme.palette.textMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        if (sessionSnapshot.needsRecovery && sessionSnapshot.record != null) {
-            Spacer(Modifier.height(FocusSpacing.md))
-            FocusCard(
-                padding = FocusSpacing.md,
-                containerColor = FocusTheme.palette.warningSoft,
-                strokeColor = FocusTheme.palette.warning.copy(alpha = 0.45f),
-                accentEdgeColor = FocusTheme.palette.warning,
-                modifier = Modifier.tourTarget(tour, "home_recovery_card").focusEnter(0),
-            ) {
-                Text(
-                    text = h.interruptedSession,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = FocusTheme.palette.textPrimary,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = sessionSnapshot.interruptionNotice
-                        ?: "${TimeUtils.formatCountdown(sessionSnapshot.remainingMillis)} ${c.remaining}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FocusTheme.palette.textSecondary,
-                )
-                Spacer(Modifier.height(FocusSpacing.md))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryActionButton(
-                        text = h.resume,
-                        onClick = onResumeRecovered,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryActionButton(
-                        text = c.finish,
-                        onClick = onDismissRecovered,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        if (pomodoroState.phase == PomodoroPhase.BREAK) {
-            Spacer(Modifier.height(FocusSpacing.md))
-            PomodoroBreakCard(
-                pomodoroState = pomodoroState,
-                onStartNextNow = onSkipPomodoroBreak,
-                onCancel = onCancelPomodoro,
-            )
-        }
-
-        Spacer(Modifier.height(FocusSpacing.md))
-
-        HomeTemplatesRow(
-            templates = templates,
-            selectedMinutes = selectedMinutes,
-            pendingStrict = pendingStrictLock,
-            onApplyTemplate = { tpl ->
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                selectedMinutes = tpl.durationMinutes
-                onIntentionChange(tpl.intention)
-                onPendingStrictLockChange(tpl.strictLocked)
-                if (tpl.durationMinutes <= 120) scrollRulerTo(tpl.durationMinutes)
-            },
-            onDeleteTemplate = onDeleteTemplate,
-            onOpenSaveTemplate = { showSaveTemplateDialog = true },
-            onOpenPomodoro = { showPomodoroDialog = true },
-        )
-
-        Spacer(Modifier.height(FocusSpacing.md))
-
-        Box(contentAlignment = Alignment.Center) {
-        FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 256.dp)
-        FocusProgressRing(
-            progress = ringPreviewProgress,
-            size = 228.dp,
-            strokeWidth = 9.dp,
-            indicatorColor = FocusTheme.palette.accent,
-            showThumb = selectedMinutes <= 120,
-            modifier = Modifier
-                .tourTarget(tour, "home_dial")
-                .graphicsLayer {
-                    scaleX = dialScale.value
-                    scaleY = dialScale.value
-                }
-                .clip(CircleShape)
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = { scrollRulerTo(latestMinutes) },
-                    ) { change, _ ->
-                        change.consume()
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        val dx = change.position.x - cx
-                        val dy = change.position.y - cy
-                        if (dx * dx + dy * dy < 900f) return@detectDragGestures
-                        var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
-                        if (deg < 0.0) deg += 360.0
-                        val raw = ((deg / 360.0) * 120.0).roundToInt().coerceIn(5, 120)
-                        val snapped = (((raw + 2) / 5) * 5).coerceIn(5, 120)
-                        if (snapped != latestMinutes) {
-                            selectedMinutes = snapped
-                            if (latestHaptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    Spacer(Modifier.height(2.dp))
+                    var minuteBucket by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(30_000L)
+                            minuteBucket = System.currentTimeMillis() / 60_000L
                         }
                     }
-                }
-                .clickable {
-                    customInput = selectedMinutes.toString()
-                    showCustomDialog = true
-                },
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = AppIcons.Leaf,
-                    contentDescription = null,
-                    tint = FocusTheme.palette.accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                AnimatedContent(
-                    targetState = timerPreviewText,
-                    transitionSpec = {
-                        val ms = FocusMotion.duration(FocusMotion.FAST_MS, animationsEnabled)
-                        (fadeIn(tween(ms)) + slideInVertically(tween(ms)) { it / 5 }) togetherWith
-                            (fadeOut(tween(ms)) + slideOutVertically(tween(ms)) { -it / 5 })
-                    },
-                    label = "dialDigitMorph",
-                ) { readout ->
+                    val previewEndText = remember(selectedMinutes, strings.isBangla, minuteBucket) {
+                        val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
+                        val pat = if (selectedMinutes > 720) "EEE, h:mm a" else "h:mm a"
+                        "${h.endsPrefix} ${TimeUtils.formatDateWithAsciiDigits(endWall, pat, strings.isBangla)}"
+                    }
                     Text(
-                        text = readout,
-                        style = if (readout.length > 5) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
-                        color = FocusTheme.palette.textPrimary,
+                        text = previewEndText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FocusTheme.palette.textMuted,
                         maxLines = 1,
                     )
-                }
-                Spacer(Modifier.height(2.dp))
-                var minuteBucket by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        delay(30_000L)
-                        minuteBucket = System.currentTimeMillis() / 60_000L
+                    if (selectedMinutes > 120) {
+                        Spacer(Modifier.height(4.dp))
+                        StatusPill(
+                            label = if (strings.isBangla) "দীর্ঘ সময়" else "Extended",
+                            tint = FocusTheme.palette.accent,
+                            background = FocusTheme.palette.accentSoft,
+                        )
                     }
                 }
-                val previewEndText = remember(selectedMinutes, strings.isBangla, minuteBucket) {
-                    val endWall = System.currentTimeMillis() + selectedMinutes * 60_000L
-                    val pat = if (selectedMinutes > 720) "EEE, h:mm a" else "h:mm a"
-                    "${h.endsPrefix} ${TimeUtils.formatDateWithAsciiDigits(endWall, pat, strings.isBangla)}"
-                }
-                Text(
-                    text = previewEndText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = FocusTheme.palette.textMuted,
-                    maxLines = 1,
-                )
             }
         }
 
-        }
+        Spacer(Modifier.height(FocusSpacing.md))
 
-        Spacer(Modifier.height(FocusSpacing.section))
-
-        IntentionAndStrictRow(
-            intention = intention,
-            strictForSession = pendingStrictLock,
-            onClickIntention = { showIntentionDialog = true },
-            onToggleStrict = { onPendingStrictLockChange(!pendingStrictLock) },
-        )
-
-        Spacer(Modifier.height(FocusSpacing.sm))
-
-        PrimaryActionButton(
-            text = h.startFocus,
-            icon = AppIcons.Play,
-            onClick = { triggerStart() },
-            enabled = !sessionSnapshot.needsRecovery,
-            modifier = Modifier.tourTarget(tour, "home_start"),
-        )
-
-        Spacer(Modifier.height(FocusSpacing.lg))
-
+        // Time controls grouped directly beneath dial
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -562,149 +536,203 @@ fun HomeScreen(
                 )
             }
 
-            AnalogTickRuler(
-                rulerState = rulerState,
-                selectedMinutes = selectedMinutes,
-                onTickTap = { minutes ->
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    selectedMinutes = minutes
-                    scrollRulerTo(minutes)
-                },
-            )
-        }
-
-        Spacer(Modifier.height(FocusSpacing.lg))
-
-        FocusCard(
-            padding = 14.dp,
-            hero = true,
-            modifier = Modifier.tourTarget(tour, "home_today_progress").focusEnter(1),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FocusProgressRing(
-                    progress = goalProgress,
-                    size = 44.dp,
-                    strokeWidth = 4.dp,
-                    ambientGlow = false,
-                ) {
-                    Text(
-                        text = "$goalPercent%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FocusTheme.palette.textPrimary,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = h.todaysProgress,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = FocusTheme.palette.textPrimary,
-                    )
-                    Text(
-                        text = "${TimeUtils.formatDurationMinutes(todayMinutes, strings.time)} / ${TimeUtils.formatDurationMinutes(safeGoal, strings.time)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = FocusTheme.palette.textSecondary,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(FocusRadius.pill))
-                        .background(FocusTheme.palette.accentSoft)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Flame,
-                        contentDescription = null,
-                        tint = FocusTheme.palette.accent,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = "$currentStreakDays${strings.time.unitDay}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FocusTheme.palette.accent,
-                    )
-                }
+            Box(modifier = Modifier.fillMaxWidth().alpha(if (selectedMinutes > 120) 0.45f else 1f)) {
+                AnalogTickRuler(
+                    rulerState = rulerState,
+                    selectedMinutes = selectedMinutes.coerceAtMost(120),
+                    onTickTap = { minutes ->
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedMinutes = minutes
+                        scrollRulerTo(minutes)
+                    },
+                )
             }
         }
+
+        Spacer(Modifier.height(FocusSpacing.md))
+
+        // Intention + per-session Strict + Start CTA
+        IntentionAndStrictRow(
+            intention = intention,
+            strictForSession = pendingStrictLock,
+            onClickIntention = { showIntentionDialog = true },
+            onToggleStrict = { onPendingStrictLockChange(!pendingStrictLock) },
+        )
 
         Spacer(Modifier.height(FocusSpacing.sm))
 
-        FocusCard(
-            padding = 0.dp,
-            modifier = Modifier.tourTarget(tour, "home_essentials").focusEnter(2),
+        PrimaryActionButton(
+            text = h.startFocus,
+            icon = AppIcons.Play,
+            onClick = { triggerStart() },
+            enabled = !sessionSnapshot.needsRecovery,
+            modifier = Modifier.tourTarget(tour, "home_start"),
+        )
+
+        Spacer(Modifier.height(FocusSpacing.lg))
+
+        // Quick modes & templates tucked cleanly below primary CTA
+        HomeTemplatesRow(
+            templates = templates,
+            selectedMinutes = selectedMinutes,
+            pendingStrict = pendingStrictLock,
+            onApplyTemplate = { tpl ->
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                selectedMinutes = tpl.durationMinutes
+                onIntentionChange(tpl.intention)
+                onPendingStrictLockChange(tpl.strictLocked)
+                if (tpl.durationMinutes <= 120) scrollRulerTo(tpl.durationMinutes)
+            },
+            onDeleteTemplate = onDeleteTemplate,
+            onOpenSaveTemplate = { showSaveTemplateDialog = true },
+            onOpenPomodoro = { showPomodoroDialog = true },
+        )
+
+        Spacer(Modifier.height(FocusSpacing.md))
+
+        // 2-column Bento row: Today's progress + Essential/Blocked apps
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            FocusCard(
+                padding = 13.dp,
+                hero = true,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onEditEssentials)
-                    .padding(horizontal = FocusSpacing.lg, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .tourTarget(tour, "home_today_progress")
+                    .focusEnter(1),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FocusProgressRing(
+                        progress = goalProgress,
+                        size = 40.dp,
+                        strokeWidth = 4.dp,
+                        ambientGlow = false,
                     ) {
                         Text(
-                            text = if (blockingMode == BlockingMode.BLOCKLIST) {
-                                if (strings.isBangla) "ব্লক করা অ্যাপ" else "Blocked apps"
-                            } else {
-                                h.essentialApps
-                            },
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "$goalPercent%",
+                            style = MaterialTheme.typography.labelSmall,
                             color = FocusTheme.palette.textPrimary,
                         )
-                        StatusPill(
-                            label = if (blockingMode == BlockingMode.BLOCKLIST) {
-                                if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
-                            } else {
-                                if (strings.isBangla) "অনুমোদিত" else "Allowlist"
-                            },
-                            tint = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warning else FocusTheme.palette.accent,
-                            background = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.warningSoft else FocusTheme.palette.accentSoft,
-                        )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    if (allowedPackages.isNotEmpty() && installedAppsRepository != null) {
-                        EssentialAppIconsRow(
-                            packages = allowedPackages,
-                            installedAppsRepository = installedAppsRepository,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(FocusRadius.pill))
+                            .background(FocusTheme.palette.accentSoft)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Flame,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.accent,
+                            modifier = Modifier.size(12.dp),
                         )
-                    } else {
                         Text(
-                            text = if (blockingMode == BlockingMode.BLOCKLIST) {
-                                if (allowedCount == 0) (if (strings.isBangla) "কোনো অ্যাপ ব্লক নেই" else "No apps blocked")
-                                else if (strings.isBangla) "$allowedCount টি ব্লক" else "$allowedCount blocked"
-                            } else {
-                                if (allowedCount == 0) h.callsSystemOnly else "$allowedCount ${h.allowedSuffix}"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = FocusTheme.palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "$currentStreakDays${strings.time.unitDay}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.accent,
                         )
                     }
                 }
-                Icon(
-                    imageVector = AppIcons.ChevronRight,
-                    contentDescription = h.editEssentialsCd,
-                    tint = FocusTheme.palette.textMuted,
-                    modifier = Modifier.size(18.dp),
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = h.todaysProgress,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${TimeUtils.formatDurationMinutes(todayMinutes, strings.time)} / ${TimeUtils.formatDurationMinutes(safeGoal, strings.time)}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = FocusTheme.palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (!protectionHealth.status.isFullyProtected) {
-                FocusDivider()
+            FocusCard(
+                padding = 13.dp,
+                onClick = onEditEssentials,
+                modifier = Modifier
+                    .weight(1f)
+                    .tourTarget(tour, "home_essentials")
+                    .focusEnter(2),
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenProtectionHealth)
-                        .padding(horizontal = FocusSpacing.lg, vertical = 13.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusPill(
+                        label = if (blockingMode == BlockingMode.BLOCKLIST) {
+                            if (strings.isBangla) "ব্লকলিস্ট" else "Blocklist"
+                        } else {
+                            if (strings.isBangla) "অনুমোদিত" else "Allowlist"
+                        },
+                        tint = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.danger else FocusTheme.palette.accent,
+                        background = if (blockingMode == BlockingMode.BLOCKLIST) FocusTheme.palette.dangerSoft else FocusTheme.palette.accentSoft,
+                    )
+                    Icon(
+                        imageVector = AppIcons.ChevronRight,
+                        contentDescription = h.editEssentialsCd,
+                        tint = FocusTheme.palette.textMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                if (allowedPackages.isNotEmpty() && installedAppsRepository != null) {
+                    EssentialAppIconsRow(
+                        packages = allowedPackages,
+                        installedAppsRepository = installedAppsRepository,
+                    )
+                } else {
+                    Text(
+                        text = if (blockingMode == BlockingMode.BLOCKLIST) {
+                            if (allowedCount == 0) (if (strings.isBangla) "কোনো অ্যাপ ব্লক নেই" else "No apps blocked")
+                            else if (strings.isBangla) "$allowedCount টি ব্লক" else "$allowedCount blocked"
+                        } else {
+                            if (allowedCount == 0) h.callsSystemOnly else "$allowedCount ${h.allowedSuffix}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FocusTheme.palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (blockingMode == BlockingMode.BLOCKLIST) {
+                        if (strings.isBangla) "ব্লক করা অ্যাপ" else "Blocked apps"
+                    } else {
+                        h.essentialApps
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (!protectionHealth.status.isFullyProtected) {
+            Spacer(Modifier.height(FocusSpacing.sm))
+            FocusCard(
+                padding = 12.dp,
+                containerColor = pillBg,
+                strokeColor = pillTint.copy(alpha = 0.35f),
+                onClick = onOpenProtectionHealth,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(

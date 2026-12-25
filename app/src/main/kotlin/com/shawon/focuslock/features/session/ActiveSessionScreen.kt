@@ -36,6 +36,7 @@ import com.shawon.focuslock.core.designsystem.FocusBreathingOrb
 import com.shawon.focuslock.core.designsystem.FocusCard
 import com.shawon.focuslock.core.designsystem.FocusCompletionReveal
 import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusIconButton
 import com.shawon.focuslock.core.designsystem.FocusProgressRing
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
@@ -156,35 +157,21 @@ fun ActiveSessionScreen(
                     modifier = Modifier.tourTarget(tour, "session_status_pill"),
                 )
                 if (flashlightAvailable) {
-                    StatusPill(
-                        label = if (flashlightOn) ss.torchOn else ss.torch,
-                        tint = if (flashlightOn) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
-                        background = if (flashlightOn) FocusTheme.palette.accentSoft else FocusTheme.palette.surface,
+                    FocusIconButton(
                         icon = AppIcons.Flashlight,
+                        contentDescription = if (flashlightOn) ss.torchOn else ss.torch,
                         onClick = onToggleFlashlight,
+                        size = 34.dp,
+                        iconSize = 17.dp,
+                        tint = if (flashlightOn) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
+                        containerColor = if (flashlightOn) FocusTheme.palette.accentSoft else FocusTheme.palette.surface,
+                        strokeColor = if (flashlightOn) FocusTheme.palette.accent.copy(alpha = 0.45f) else FocusTheme.palette.surfaceStroke.copy(alpha = 0.8f),
                         modifier = Modifier.tourTarget(tour, "session_torch_pill"),
                     )
                 }
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ACTIVE_SESSION) })
             }
-            if (!intention.isNullOrBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = intention,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = FocusTheme.palette.textPrimary,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (blockedAttempts > 0) {
-                Spacer(Modifier.height(10.dp))
-                StatusPill(
-                    label = if (strings.isBangla) "$blockedAttempts বার বিভ্রান্তি আটকানো" else "$blockedAttempts blocked",
-                    tint = FocusTheme.palette.accent,
-                    background = FocusTheme.palette.accentSoft,
-                    icon = AppIcons.ShieldCheck,
-                )
-            }
+
             if (!interruptionNotice.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
                 StatusPill(
@@ -210,6 +197,8 @@ fun ActiveSessionScreen(
             endsAtLabel = endsAtLabel,
             isFullyProtected = protectionHealth.status.isFullyProtected,
             strictModeEnabled = strictModeEnabled,
+            intention = intention,
+            blockedAttempts = blockedAttempts,
             timerModifier = Modifier.tourTarget(tour, "session_timer_ring"),
         )
 
@@ -258,16 +247,30 @@ fun ActiveSessionScreen(
                         text = if (strings.isBangla) "এই সেশন কঠোর মোডে লক করুন" else "Lock Strict Mode",
                         icon = AppIcons.Lock,
                         contentColor = FocusTheme.palette.accent,
+                        containerColor = FocusTheme.palette.accentSoft.copy(alpha = 0.55f),
                         onClick = { showLockStrictDialog = true },
                     )
                 }
-                SecondaryActionButton(
-                    text = "${ss.emergencyExit} ($parachuteTokens ${ss.leftWord})",
-                    icon = AppIcons.Parachute,
-                    contentColor = if (parachuteTokens > 0) FocusTheme.palette.danger else FocusTheme.palette.textMuted,
-                    enabled = parachuteTokens > 0 && !isSubmittingExit,
-                    onClick = { showParachuteDialog = true },
-                )
+                Spacer(Modifier.height(4.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(
+                        enabled = parachuteTokens > 0 && !isSubmittingExit,
+                        onClick = { showParachuteDialog = true },
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Parachute,
+                            contentDescription = null,
+                            tint = if (parachuteTokens > 0) FocusTheme.palette.danger.copy(alpha = 0.9f) else FocusTheme.palette.textMuted,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "${ss.emergencyExit} ($parachuteTokens ${ss.leftWord})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (parachuteTokens > 0) FocusTheme.palette.danger.copy(alpha = 0.9f) else FocusTheme.palette.textMuted,
+                        )
+                    }
+                }
             }
         }
     }
@@ -406,6 +409,8 @@ private fun SessionCountdownLeaf(
     endsAtLabel: String,
     isFullyProtected: Boolean,
     strictModeEnabled: Boolean = false,
+    intention: String? = null,
+    blockedAttempts: Int = 0,
     timerModifier: Modifier = Modifier,
 ) {
     val snapshot by snapshotFlow.collectAsState()
@@ -483,6 +488,25 @@ private fun SessionCountdownLeaf(
                 modifier = Modifier.weight(1f),
                 thickness = 0.75.dp,
                 color = FocusTheme.palette.surfaceStroke,
+            )
+        }
+        if (!intention.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = intention,
+                style = MaterialTheme.typography.titleMedium,
+                color = FocusTheme.palette.textPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = FocusSpacing.xl),
+            )
+        }
+        if (blockedAttempts > 0) {
+            Spacer(Modifier.height(10.dp))
+            StatusPill(
+                label = if (FocusTheme.strings.isBangla) "$blockedAttempts বার বিভ্রান্তি আটকানো" else "$blockedAttempts blocked",
+                tint = FocusTheme.palette.accent,
+                background = FocusTheme.palette.accentSoft,
+                icon = AppIcons.ShieldCheck,
             )
         }
     }

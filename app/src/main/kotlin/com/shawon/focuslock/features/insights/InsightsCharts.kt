@@ -130,11 +130,12 @@ fun InsightsHistoryBarChart(
             exit = fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
         ) {
             selectedItem?.let { day ->
+                val niceDate = friendlyDayLabel(day.dayKey, strings.isBangla)
                 val summaryText = if (day.totalFocusedMs > 0L) {
                     val status = if (day.goalMet) ins.goalMet else "${day.completedSessions} ${ins.doneCountSuffix}"
-                    "${day.dayKey} • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs, strings.time)} • $status"
+                    "$niceDate • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs, strings.time)} • $status"
                 } else {
-                    "${day.dayKey} • 0${strings.time.unitMin}"
+                    "$niceDate • 0${strings.time.unitMin}"
                 }
                 Box(
                     modifier = Modifier
@@ -378,6 +379,14 @@ fun InsightsTowerVisual(
     }
 }
 
+private fun friendlyDayLabel(dayKey: String, isBangla: Boolean): String {
+    val today = TimeUtils.todayDayKey()
+    if (dayKey == today) return if (isBangla) "আজ" else "Today"
+    if (dayKey == TimeUtils.dayKeyOffset(today, -1)) return if (isBangla) "গতকাল" else "Yesterday"
+    val cal = TimeUtils.calendarFromDayKey(dayKey) ?: return dayKey
+    return TimeUtils.formatDateWithAsciiDigits(cal.timeInMillis, "EEE, MMM d", isBangla)
+}
+
 @Composable
 fun InsightsSessionHistoryRow(record: SessionRecord) {
     val strings = FocusTheme.strings
@@ -407,7 +416,7 @@ fun InsightsSessionHistoryRow(record: SessionRecord) {
             )
             Text(
                 text = buildString {
-                    append("${record.dayKey} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time)}")
+                    append("${friendlyDayLabel(record.dayKey, strings.isBangla)} • ${TimeUtils.formatDurationMillisShort(record.plannedDurationMs, strings.time)}")
                     if (record.blockedAttempts > 0) {
                         append(if (strings.isBangla) " • ${record.blockedAttempts} ব্লক" else " • ${record.blockedAttempts} blocked")
                     }

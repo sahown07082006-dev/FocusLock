@@ -52,9 +52,10 @@ fun InsightsScreen(
     parachuteTokens: Int,
     maxParachuteTokens: Int,
     recentSessions: List<SessionRecord>,
+    showTitle: Boolean = true,
 ) {
     val tour = LocalTourController.current
-    AutoStartTourEffect(TourId.INSIGHTS)
+    if (showTitle) AutoStartTourEffect(TourId.INSIGHTS)
     val strings = FocusTheme.strings
     val ins = strings.insights
     var rangeIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -65,6 +66,7 @@ fun InsightsScreen(
     }
     val rangeTotalMs = chartHistory.sumOf { it.totalFocusedMs }
     val terminalSessions = recentSessions.filter { it.status.isTerminal }.take(15)
+    val totalBlocked = recentSessions.filter { it.status.isTerminal }.sumOf { it.blockedAttempts }
 
     Column(
         modifier = Modifier
@@ -73,26 +75,28 @@ fun InsightsScreen(
             .padding(horizontal = FocusSpacing.screenHorizontal, vertical = FocusSpacing.md),
         verticalArrangement = Arrangement.spacedBy(FocusSpacing.md),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = AppIcons.Progress,
-                    contentDescription = null,
-                    tint = FocusTheme.palette.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = ins.insightsTitle,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = FocusTheme.palette.textPrimary,
-                )
+        if (showTitle) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = AppIcons.Progress,
+                        contentDescription = null,
+                        tint = FocusTheme.palette.textPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = ins.insightsTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = FocusTheme.palette.textPrimary,
+                    )
+                }
+                HelpIconButton(onClick = { tour?.openHelpMenu(TourId.INSIGHTS) })
             }
-            HelpIconButton(onClick = { tour?.openHelpMenu(TourId.INSIGHTS) })
         }
 
         FocusSegmentedControl(
@@ -168,6 +172,19 @@ fun InsightsScreen(
                     value = TimeUtils.formatDurationMillisShort(stats.averageSessionMs, strings.time),
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        if (totalBlocked > 0) {
+            FocusCard(padding = 14.dp) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(AppIcons.ShieldCheck, null, tint = FocusTheme.palette.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (strings.isBangla) "মোট বিভ্রান্তি আটকানো" else "Distractions blocked", style = MaterialTheme.typography.titleMedium, color = FocusTheme.palette.textPrimary)
+                    }
+                    Text("$totalBlocked", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = FocusTheme.palette.accent)
+                }
             }
         }
 

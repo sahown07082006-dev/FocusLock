@@ -46,8 +46,8 @@ class BlockScreenActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         val container = (application as FocusLockApp).container
         container.blockingController.dismissOverlay()
@@ -56,6 +56,7 @@ class BlockScreenActivity : ComponentActivity() {
             val prefs by container.preferencesStore.preferences.collectAsState()
             val session by container.sessionCoordinator.state.collectAsState()
             val health by container.protectionStatusManager.health.collectAsState()
+            val blocking by container.blockingController.state.collectAsState()
 
             LaunchedEffect(session.isRunning, session.lastCompletedRecord) {
                 if (!session.isRunning && session.lastCompletedRecord != null) {
@@ -97,12 +98,22 @@ class BlockScreenActivity : ComponentActivity() {
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(FocusSpacing.xs))
+                        val activeGoal = session.record?.intention
                         Text(
-                            text = ss.sessionRunning,
+                            text = if (!activeGoal.isNullOrBlank()) activeGoal else ss.sessionRunning,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = FocusTheme.palette.textSecondary,
+                            color = if (!activeGoal.isNullOrBlank()) FocusTheme.palette.accent else FocusTheme.palette.textSecondary,
                             textAlign = TextAlign.Center,
                         )
+                        if (blocking.blockedAttemptCount > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            StatusPill(
+                                label = if (strings.isBangla) "চেষ্টা #${blocking.blockedAttemptCount}" else "Attempt #${blocking.blockedAttemptCount}",
+                                tint = FocusTheme.palette.textSecondary,
+                                background = FocusTheme.palette.surfaceElevated,
+                                icon = AppIcons.ShieldCheck,
+                            )
+                        }
                         Spacer(Modifier.height(FocusSpacing.xxl))
 
                         val remaining = if (session.isRunning) session.remainingMillis else 0L

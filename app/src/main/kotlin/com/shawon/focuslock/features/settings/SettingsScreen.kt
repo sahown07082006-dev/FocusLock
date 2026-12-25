@@ -55,7 +55,12 @@ import com.shawon.focuslock.core.permissions.OemGuidanceProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.core.update.AppUpdater
+import androidx.compose.runtime.collectAsState
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.ProtectionHealth
+import com.shawon.focuslock.domain.model.RoutineMissedPolicy
+import com.shawon.focuslock.domain.model.ThemeMode
+import com.shawon.focuslock.session.UninstallLockManager
 import com.shawon.focuslock.domain.model.UserPreferences
 import com.shawon.focuslock.session.CommitmentLockState
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +101,8 @@ fun SettingsScreen(
     val activePage = activePageName?.let { name -> SettingsPage.entries.firstOrNull { it.name == name } }
 
     var adminActive by remember { mutableStateOf(false) }
+    val uninstallLockUntilMs by UninstallLockManager.lockUntilWallMs.collectAsState()
+    val appVersion = remember(context) { AppUpdater.currentVersionName(context) }
     var showOemDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
@@ -282,8 +289,39 @@ fun SettingsScreen(
                         } else {
                             FocusTheme.palette.accent
                         }
+                        val isBn = strings.isBangla
+                        val rowSubtitle = when (item) {
+                            SettingsPage.PROTECTION -> {
+                                val uLocked = uninstallLockUntilMs > System.currentTimeMillis()
+                                val base = if (protectionHealth.status.isFullyProtected) (if (isBn) "সুরক্ষা সক্রিয়" else "All clear") else protectionHealth.headline
+                                if (uLocked) "$base • ${strings.common.locked}" else base
+                            }
+                            SettingsPage.STRICT_MODE -> when {
+                                lockState.isStrictModeLocked -> st.oneWayLockActive
+                                prefs.strictModeEnabled -> st.strictEmergencyExit
+                                else -> if (isBn) "সাধারণ" else "Standard"
+                            }
+                            SettingsPage.FOCUS -> "${prefs.defaultDurationMinutes}${strings.time.unitMin} • ${st.dailyFocusGoal} ${prefs.dailyGoalMinutes}${strings.time.unitMin}"
+                            SettingsPage.ROUTINES -> if (prefs.routineMissedPolicy == RoutineMissedPolicy.SKIP) st.missedSkip else st.missedResumeWindow
+                            SettingsPage.APPEARANCE -> {
+                                val tLabel = when (prefs.themeMode) {
+                                    ThemeMode.DARK -> st.themeDark
+                                    ThemeMode.LIGHT -> st.themeLight
+                                    ThemeMode.SYSTEM -> st.themeSystem
+                                }
+                                val lLabel = when (prefs.language) {
+                                    AppLanguage.SYSTEM -> st.langSystem
+                                    AppLanguage.ENGLISH -> st.langEnglish
+                                    AppLanguage.BANGLA -> "বাংলা"
+                                }
+                                "$tLabel • $lLabel"
+                            }
+                            SettingsPage.PRIVACY_DATA -> if (lockState.isDestructiveDataLocked) strings.common.locked else (if (isBn) "লোকাল JSON ব্যাকআপ" else "Local JSON backup")
+                            SettingsPage.ABOUT -> "v$appVersion"
+                        }
                         FocusListRow(
                             title = item.localizedTitle(st),
+                            subtitle = rowSubtitle,
                             icon = item.icon,
                             iconTint = statusTint,
                             onClick = { activePageName = item.name },
@@ -319,7 +357,6 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val appVersion = remember(context) { AppUpdater.currentVersionName(context) }
                     Text(
                         text = "FocusLock • v$appVersion",
                         style = MaterialTheme.typography.labelSmall,
