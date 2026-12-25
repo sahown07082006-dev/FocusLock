@@ -46,7 +46,6 @@ import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
 import com.shawon.focuslock.core.guidance.HelpIconButton
-import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.permissions.PermissionManager
@@ -100,7 +99,6 @@ fun OnboardingScreen(
     }
 
     val motionMs = if (FocusTheme.animationsEnabled) 200 else 0
-    pageTourId?.let { AutoStartTourEffect(it, delayMs = 360L) }
 
     Scaffold(
         containerColor = FocusTheme.palette.background,
