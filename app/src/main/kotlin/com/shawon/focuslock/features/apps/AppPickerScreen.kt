@@ -45,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.EmptyStateView
 import com.shawon.focuslock.core.designsystem.FocusChip
@@ -99,6 +101,7 @@ fun AppPickerScreen(
     val isBlocklist = blockingMode == BlockingMode.BLOCKLIST
     BackHandler(onBack = onBack)
 
+    val scope = rememberCoroutineScope()
     val allApps by installedAppsRepository.apps.collectAsState()
     val isLoading by installedAppsRepository.isLoading.collectAsState()
 
@@ -109,7 +112,7 @@ fun AppPickerScreen(
     AutoStartTourEffect(TourId.APP_PICKER, enabled = !isLoading || allApps.isNotEmpty())
 
     LaunchedEffect(Unit) {
-        installedAppsRepository.loadApps(forceRefresh = false)
+        installedAppsRepository.loadApps(forceRefresh = true)
     }
 
     val filteredApps = remember(allApps, searchQuery, selectedCategory, showSelectedOnly, selected) {
@@ -124,6 +127,9 @@ fun AppPickerScreen(
         }
     }
 
+    val duplicateLabels = remember(allApps) {
+        allApps.groupingBy { it.label.lowercase() }.eachCount().filterValues { it > 1 }.keys
+    }
     val availableCategories = remember(allApps) {
         AppCategory.entries.filter { cat -> allApps.any { it.category == cat } }
     }
@@ -160,6 +166,12 @@ fun AppPickerScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = FocusTheme.palette.accent,
                                 )
+                            }
+                            IconButton(
+                                onClick = { scope.launch { installedAppsRepository.loadApps(forceRefresh = true) } },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(AppIcons.Refresh, contentDescription = "Refresh", tint = FocusTheme.palette.textSecondary, modifier = Modifier.size(18.dp))
                             }
                             HelpIconButton(onClick = { tour?.openHelpMenu(TourId.APP_PICKER) })
                         }
@@ -428,6 +440,7 @@ fun AppPickerScreen(
                                 app = app,
                                 isSelected = isSelected,
                                 isBlocklist = isBlocklist,
+                                showPackageName = app.label.lowercase() in duplicateLabels,
                                 canToggle = canToggle,
                                 installedAppsRepository = installedAppsRepository,
                                 onToggle = {
@@ -451,6 +464,7 @@ private fun AppRowItem(
     app: InstalledAppInfo,
     isSelected: Boolean,
     isBlocklist: Boolean = false,
+    showPackageName: Boolean = false,
     canToggle: Boolean,
     installedAppsRepository: InstalledAppsRepository,
     onToggle: () -> Unit,
@@ -514,14 +528,24 @@ private fun AppRowItem(
             }
         }
         Spacer(Modifier.width(14.dp))
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = FocusTheme.palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = FocusTheme.palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showPackageName) {
+                Text(
+                    text = app.packageName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FocusTheme.palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier

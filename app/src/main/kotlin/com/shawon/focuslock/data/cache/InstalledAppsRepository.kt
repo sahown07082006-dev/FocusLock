@@ -100,8 +100,8 @@ class InstalledAppsRepository(private val context: Context) {
             if (pkg == ownPkg || uniqueByPkg.containsKey(pkg)) continue
 
             val label = try {
-                info.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
-                    ?: appInfo.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
+                appInfo.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
+                    ?: info.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
                     ?: pkg
             } catch (_: Exception) {
                 pkg
