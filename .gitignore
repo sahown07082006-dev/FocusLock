@@ -14,3 +14,5 @@ keystore.properties
 *.keystore
 *.p12
 *.pem
+FocusLock_full_source_bundle.txt
+*.sha256.txt
