@@ -27,6 +27,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingHomeRunnable: Runnable? = null
     private var pendingLockVerifyRunnable: Runnable? = null
+    private var pendingCurtainHomeRunnable: Runnable? = null
 
     private var cachedPowerManager: PowerManager? = null
     private var cachedKeyguardManager: KeyguardManager? = null
@@ -69,6 +70,8 @@ class FocusAccessibilityService : AccessibilityService() {
                     Intent.ACTION_SCREEN_OFF -> {
                         isScreenInteractive = false
                         shieldOverlay?.hide()
+                        cancelPendingCurtainHome()
+                        (application as? FocusLockApp)?.container?.blockingController?.dismissOverlayImmediate()
                     }
                     Intent.ACTION_SCREEN_ON -> isScreenInteractive = true
                 }
@@ -147,7 +150,8 @@ class FocusAccessibilityService : AccessibilityService() {
         if (!sessionActive) return
 
         if (container.blockingController.isPhoneInCallOrRinging()) {
-            container.blockingController.dismissOverlay()
+            cancelPendingCurtainHome()
+            container.blockingController.dismissOverlayImmediate()
             return
         }
 
@@ -228,6 +232,19 @@ class FocusAccessibilityService : AccessibilityService() {
             packageName = pkg,
             source = DetectionSource.ACCESSIBILITY,
             onBeforeBlockRedirect = { ejectHomeThrottled(System.currentTimeMillis()) },
+            onScheduleHomeEject = {
+                cancelPendingCurtainHome()
+                val task = Runnable {
+                    pendingCurtainHomeRunnable = null
+                    if (isScreenInteractive && container.sessionCoordinator.isSessionActive()) {
+                        ejectHomeThrottled(System.currentTimeMillis())
+                    }
+                }
+                pendingCurtainHomeRunnable = task
+                mainHandler.postDelayed(task, CURTAIN_HOME_DELAY_MS)
+            },
+            onCancelHomeEject = { cancelPendingCurtainHome() },
+            onImmediateGoHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
         )
     }
 
@@ -334,7 +351,13 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun cancelPendingCurtainHome() {
+        pendingCurtainHomeRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingCurtainHomeRunnable = null
+    }
+
     private fun cancelPendingUninstallRunnables() {
+        cancelPendingCurtainHome()
         pendingHomeRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingLockVerifyRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingHomeRunnable = null
@@ -396,7 +419,7 @@ class FocusAccessibilityService : AccessibilityService() {
         shieldOverlay?.hide()
         _isConnected.value = false
         val container = (application as? FocusLockApp)?.container ?: return
-        container.blockingController.dismissOverlay()
+        container.blockingController.dismissOverlayImmediate()
         container.protectionStatusManager.refresh()
         if (container.sessionCoordinator.isSessionActive()) {
             val remaining = container.sessionCoordinator.state.value.remainingMillis
@@ -417,6 +440,7 @@ class FocusAccessibilityService : AccessibilityService() {
         private const val SHADE_DISMISS_COOLDOWN_MS = 250L
         private const val TAMPER_SCAN_THROTTLE_MS = 50L
         private const val HOME_EJECT_COOLDOWN_MS = 350L
+        private const val CURTAIN_HOME_DELAY_MS = 180L
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

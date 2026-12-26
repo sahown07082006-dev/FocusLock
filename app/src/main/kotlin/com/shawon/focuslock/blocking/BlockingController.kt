@@ -6,8 +6,10 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.shawon.focuslock.MainActivity
 import com.shawon.focuslock.core.i18n.AppStrings
 import com.shawon.focuslock.core.i18n.StringsEn
+import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.features.session.BlockScreenActivity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,8 @@ class BlockingController(
     private val isSettingsBlockedInStrictMode: () -> Boolean = { false },
     private val currentBlockingMode: () -> BlockingMode = { BlockingMode.ALLOWLIST },
     private val stringsProvider: () -> AppStrings = { StringsEn },
+    private val isDarkThemeProvider: () -> Boolean = { true },
+    private val currentIntentionProvider: () -> String? = { null },
 ) {
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -48,13 +52,40 @@ class BlockingController(
     @Volatile
     private var lastCallCheckElapsedMs: Long = 0L
 
+    @Volatile
+    private var curtainActive: Boolean = false
+
+    @Volatile
+    private var homeEjectedForCurrentCurtain: Boolean = false
+
+    private var onCancelPendingHome: (() -> Unit)? = null
+    private var onFallbackGoHome: (() -> Unit)? = null
+
     private val overlayManager = BlockOverlayManager(
         context = context,
         remainingMillisProvider = currentRemainingMillis,
         isCallActiveProvider = ::isPhoneInCallOrRinging,
-        onReturnToApp = { launchBlockScreen(blockedPackage = null, remainingMillis = currentRemainingMillis()) },
-        onOpenDialer = ::openDialerSafe,
+        onReturnToApp = {
+            clearCurtainStateLocked()
+            launchMainApp()
+        },
+        onGoHome = {
+            val needEject = synchronized(lock) {
+                val eject = !homeEjectedForCurrentCurtain
+                clearCurtainStateLocked()
+                eject
+            }
+            if (needEject) {
+                onFallbackGoHome?.invoke() ?: sendHomeIntentSafe()
+            }
+        },
+        onOpenDialer = {
+            clearCurtainStateLocked()
+            openDialerSafe()
+        },
         stringsProvider = stringsProvider,
+        isDarkThemeProvider = isDarkThemeProvider,
+        currentIntentionProvider = currentIntentionProvider,
     )
 
     private val _state = MutableStateFlow(BlockingState())
@@ -62,25 +93,11 @@ class BlockingController(
 
     private var lastRedirectPackage: String? = null
     private var lastRedirectAtMs: Long = 0L
-    private var lastOverlayShownAtMs: Long = 0L
-
-    private val delayedDismissRunnable = Runnable {
-        val shouldDismiss = synchronized(lock) {
-            if (!isSessionActive() || isPhoneInCallOrRinging()) {
-                true
-            } else {
-                val decision = _state.value.lastDecision
-                decision == BlockDecision.ALLOW || decision == BlockDecision.EXEMPT
-            }
-        }
-        if (shouldDismiss) {
-            overlayManager.dismiss()
-        }
-    }
 
     fun activate(initialBlockedAttempts: Int = 0) {
         systemPackagesResolver.refreshAsync()
         synchronized(lock) {
+            clearCurtainStateLocked()
             _state.value = BlockingState(
                 active = true,
                 lastDecision = BlockDecision.ALLOW,
@@ -90,19 +107,23 @@ class BlockingController(
     }
 
     fun deactivate() {
-        mainHandler.removeCallbacks(delayedDismissRunnable)
         synchronized(lock) {
+            clearCurtainStateLocked()
             _state.value = BlockingState(active = false, lastDecision = BlockDecision.ALLOW)
             lastRedirectPackage = null
             lastRedirectAtMs = 0L
-            lastOverlayShownAtMs = 0L
         }
-        overlayManager.dismiss()
+        overlayManager.dismissImmediate()
     }
 
     fun dismissOverlay() {
-        mainHandler.removeCallbacks(delayedDismissRunnable)
+        synchronized(lock) { clearCurtainStateLocked() }
         overlayManager.dismiss()
+    }
+
+    fun dismissOverlayImmediate() {
+        synchronized(lock) { clearCurtainStateLocked() }
+        overlayManager.dismissImmediate()
     }
 
     fun isPhoneInCallOrRinging(): Boolean {
@@ -123,26 +144,29 @@ class BlockingController(
         return activeCall
     }
 
+    /**
+     * Used strictly for Settings/Uninstall tamper protection (instant ejection + Activity redirect).
+     */
     fun forceBlockRedirect(packageName: String?, source: DetectionSource) {
         if (!isSessionActive() || isPhoneInCallOrRinging()) {
-            overlayManager.dismiss()
+            dismissOverlayImmediate()
             return
         }
         synchronized(lock) {
-            mainHandler.removeCallbacks(delayedDismissRunnable)
+            clearCurtainStateLocked()
             val prev = _state.value
             val trigger = shouldRedirect(packageName)
+            val nextAttempts = if (trigger) prev.blockedAttemptCount + 1 else prev.blockedAttemptCount
             _state.value = prev.copy(
                 active = true,
                 lastEvaluatedPackage = packageName,
                 lastDecision = BlockDecision.BLOCK,
                 lastSource = source,
-                blockedAttemptCount = if (trigger) prev.blockedAttemptCount + 1 else prev.blockedAttemptCount,
+                blockedAttemptCount = nextAttempts,
             )
             if (trigger) {
                 val remaining = currentRemainingMillis()
-                lastOverlayShownAtMs = System.currentTimeMillis()
-                overlayManager.showOrUpdate(remaining)
+                overlayManager.showOrUpdate(remaining, nextAttempts)
                 launchBlockScreen(blockedPackage = packageName, remainingMillis = remaining)
             }
         }
@@ -152,9 +176,13 @@ class BlockingController(
         packageName: String?,
         source: DetectionSource,
         onBeforeBlockRedirect: (() -> Unit)? = null,
+        onScheduleHomeEject: (() -> Unit)? = null,
+        onCancelHomeEject: (() -> Unit)? = null,
+        onImmediateGoHome: (() -> Unit)? = null,
     ): BlockDecision {
         if (!isSessionActive() || isPhoneInCallOrRinging()) {
-            dismissOverlay()
+            onCancelHomeEject?.invoke()
+            dismissOverlayImmediate()
             return if (isPhoneInCallOrRinging()) BlockDecision.EXEMPT else BlockDecision.ALLOW
         }
 
@@ -172,44 +200,62 @@ class BlockingController(
         )
 
         val decision = BlockDecisionEngine.evaluate(input)
-        if (decision == BlockDecision.BLOCK) {
-            onBeforeBlockRedirect?.invoke()
-        }
+        val hasOverlayPerm = PermissionManager.isOverlayGranted(context)
 
         synchronized(lock) {
+            if (onCancelHomeEject != null) onCancelPendingHome = onCancelHomeEject
+            if (onImmediateGoHome != null) onFallbackGoHome = onImmediateGoHome
+
             val prev = _state.value
             val isNewBlock = decision == BlockDecision.BLOCK && shouldRedirect(packageName)
+            val nextAttempts = if (isNewBlock) prev.blockedAttemptCount + 1 else prev.blockedAttemptCount
             _state.value = prev.copy(
                 active = true,
                 lastEvaluatedPackage = packageName,
                 lastDecision = decision,
                 lastSource = source,
-                blockedAttemptCount = if (isNewBlock) prev.blockedAttemptCount + 1 else prev.blockedAttemptCount,
+                blockedAttemptCount = nextAttempts,
             )
+
             when (decision) {
                 BlockDecision.BLOCK -> {
-                    mainHandler.removeCallbacks(delayedDismissRunnable)
-                    if (isNewBlock) {
+                    if (hasOverlayPerm) {
                         val remaining = currentRemainingMillis()
-                        lastOverlayShownAtMs = System.currentTimeMillis()
-                        overlayManager.showOrUpdate(remaining)
-                        launchBlockScreen(blockedPackage = packageName, remainingMillis = remaining)
+                        val alreadyCurtain = curtainActive && overlayManager.isVisible()
+                        curtainActive = true
+                        overlayManager.showOrUpdate(remaining, nextAttempts)
+
+                        // Schedule silent background HOME once per curtain episode (stops background video/audio)
+                        if (!alreadyCurtain && !homeEjectedForCurrentCurtain) {
+                            homeEjectedForCurrentCurtain = true
+                            if (onScheduleHomeEject != null) {
+                                onScheduleHomeEject.invoke()
+                            } else {
+                                onBeforeBlockRedirect?.invoke()
+                            }
+                        }
+                    } else if (isNewBlock) {
+                        // Fallback when Overlay permission is NOT granted: clean single Activity redirect
+                        onBeforeBlockRedirect?.invoke()
+                        launchBlockScreen(blockedPackage = packageName, remainingMillis = currentRemainingMillis())
                     }
                 }
-                BlockDecision.ALLOW,
-                BlockDecision.EXEMPT,
-                -> {
-                    val sinceShow = System.currentTimeMillis() - lastOverlayShownAtMs
-                    if (sinceShow > OVERLAY_GRACE_MS) {
-                        mainHandler.removeCallbacks(delayedDismissRunnable)
+                BlockDecision.ALLOW -> {
+                    // User opened an allowed Essential app: always clear curtain smoothly
+                    clearCurtainStateLocked()
+                    overlayManager.dismiss()
+                }
+                BlockDecision.EXEMPT -> {
+                    val pkg = packageName?.trim().orEmpty()
+                    val isOwnOrEmergency = pkg == context.packageName || pkg in input.emergencyPackages
+                    if (isOwnOrEmergency) {
+                        clearCurtainStateLocked()
+                        overlayManager.dismissImmediate()
+                    } else if (!curtainActive) {
                         overlayManager.dismiss()
-                    } else {
-                        mainHandler.removeCallbacks(delayedDismissRunnable)
-                        mainHandler.postDelayed(
-                            delayedDismissRunnable,
-                            (OVERLAY_GRACE_MS - sinceShow).coerceAtLeast(60L),
-                        )
                     }
+                    // If curtainActive == true and pkg is Launcher/SystemUI (from silent background HOME),
+                    // Option A keeps the calm curtain visible until the user taps "Home screen" or "Return to FocusLock".
                 }
                 BlockDecision.UNKNOWN,
                 BlockDecision.PROTECTION_UNAVAILABLE,
@@ -217,6 +263,12 @@ class BlockingController(
             }
         }
         return decision
+    }
+
+    private fun clearCurtainStateLocked() {
+        curtainActive = false
+        homeEjectedForCurrentCurtain = false
+        onCancelPendingHome?.invoke()
     }
 
     private fun shouldRedirect(pkg: String?): Boolean {
@@ -231,18 +283,39 @@ class BlockingController(
     }
 
     private fun openDialerSafe() {
-        try {
+        runCatching {
             val dialIntent = Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(dialIntent)
-        } catch (_: Exception) {
-            // Safe ignore
+        }
+    }
+
+    private fun sendHomeIntentSafe() {
+        runCatching {
+            val home = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+            context.startActivity(home)
+        }
+    }
+
+    private fun launchMainApp() {
+        runCatching {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                )
+            }
+            context.startActivity(intent)
         }
     }
 
     private fun launchBlockScreen(blockedPackage: String?, remainingMillis: Long) {
-        try {
+        runCatching {
             val intent = Intent(context, BlockScreenActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -253,8 +326,6 @@ class BlockingController(
                 putExtra(BlockScreenActivity.EXTRA_REMAINING_MS, remainingMillis)
             }
             context.startActivity(intent)
-        } catch (_: Exception) {
-            // Overlay + GLOBAL_ACTION_HOME still enforce blocking cleanly.
         }
     }
 
@@ -262,6 +333,5 @@ class BlockingController(
         private const val CALL_STATE_CACHE_MS = 600L
         private const val REDIRECT_COOLDOWN_MS = 650L
         private const val SETTINGS_COOLDOWN_MS = 250L
-        private const val OVERLAY_GRACE_MS = 450L
     }
 }

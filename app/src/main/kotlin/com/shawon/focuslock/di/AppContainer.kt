@@ -1,6 +1,7 @@
 package com.shawon.focuslock.di
 
 import android.content.Context
+import android.content.res.Configuration
 import android.provider.Settings
 import com.shawon.focuslock.blocking.BlockingController
 import com.shawon.focuslock.blocking.FocusAccessibilityService
@@ -11,6 +12,7 @@ import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.SessionClock
 import com.shawon.focuslock.domain.model.BlockingMode
+import com.shawon.focuslock.domain.model.ThemeMode
 import com.shawon.focuslock.core.time.SystemSessionClock
 import com.shawon.focuslock.data.backup.BackupManager
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
@@ -102,6 +104,17 @@ class AppContainer(context: Context) {
                 (p.strictModeEnabled || recStrict) && p.blockSettingsInStrictMode
             },
             stringsProvider = { AppStringsProvider.get(appContext, preferencesStore.current().language) },
+            isDarkThemeProvider = {
+                when (preferencesStore.current().themeMode) {
+                    ThemeMode.DARK -> true
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.SYSTEM -> {
+                        val mask = appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                        mask == Configuration.UI_MODE_NIGHT_YES
+                    }
+                }
+            },
+            currentIntentionProvider = { sessionCoordinator.state.value.record?.intention },
         )
 
         protectionStatusManager = ProtectionStatusManager(
