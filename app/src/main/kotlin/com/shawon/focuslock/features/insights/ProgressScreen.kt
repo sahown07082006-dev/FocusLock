@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.FocusCard
+import com.shawon.focuslock.core.designsystem.FocusIconButton
 import com.shawon.focuslock.core.designsystem.FocusProgressRing
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusSpacing
@@ -50,6 +51,7 @@ fun ProgressScreen(
     parachuteTokens: Int,
     maxParachuteTokens: Int,
     showTitle: Boolean = true,
+    onShareTower: (() -> Unit)? = null,
 ) {
     val tour = LocalTourController.current
     AutoStartTourEffect(TourId.PROGRESS)
@@ -259,19 +261,36 @@ fun ProgressScreen(
                         color = FocusTheme.palette.textSecondary,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(FocusRadius.md))
-                        .background(FocusTheme.palette.accentSoft),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = AppIcons.Tower,
-                        contentDescription = null,
-                        tint = FocusTheme.palette.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    if (onShareTower != null && stats.towerFloors > 0) {
+                        FocusIconButton(
+                            icon = AppIcons.Share,
+                            contentDescription = if (strings.isBangla) "টাওয়ার শেয়ার" else "Share tower",
+                            onClick = onShareTower,
+                            size = 36.dp,
+                            iconSize = 16.dp,
+                            tint = FocusTheme.palette.accent,
+                            containerColor = FocusTheme.palette.surfaceElevated,
+                            strokeColor = FocusTheme.palette.surfaceStroke.copy(alpha = 0.7f),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(FocusRadius.md))
+                            .background(FocusTheme.palette.accentSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Tower,
+                            contentDescription = null,
+                            tint = FocusTheme.palette.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

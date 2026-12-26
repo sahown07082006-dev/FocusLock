@@ -53,7 +53,7 @@
 ## Installation & Android 13+ Sideload Guide
 
 1. **Download** the signed APK directly: [app-release.apk (Latest)](https://github.com/sahown07082006-dev/FocusLock/releases/latest/download/app-release.apk)  
-   *(Optional: verify integrity with `FocusLock-v2.0.sha256.txt` from the [Releases page](https://github.com/sahown07082006-dev/FocusLock/releases/latest).)*
+   *(Optional: verify integrity with `FocusLock-v2.1.sha256.txt` from the [Releases page](https://github.com/sahown07082006-dev/FocusLock/releases/latest).)*
 2. Install on Android 8.0+ (API 26+).
 3. **Android 13–16 "Restricted Settings" (3 quick steps):**
    - **Step 1:** Open **Accessibility** and try switching **FocusLock** ON once so Android shows the *"Restricted setting"* popup. *(App Info hides the option until you tap it once.)*

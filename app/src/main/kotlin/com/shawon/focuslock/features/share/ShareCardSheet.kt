@@ -62,6 +62,7 @@ import com.shawon.focuslock.core.share.ShareCardRenderer
 import com.shawon.focuslock.core.share.ShareCardTheme
 import com.shawon.focuslock.domain.model.SessionRecord
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -105,6 +106,9 @@ fun ShareCardSheet(
         key2 = cardTheme,
         key3 = Triple(customNote, showBlocked, isBn),
     ) {
+        if (value != null && customNote.isNotEmpty()) {
+            delay(180L)
+        }
         value = withContext(Dispatchers.Default) {
             ShareCardRenderer.render(
                 context = context,
@@ -162,12 +166,12 @@ fun ShareCardSheet(
                 }
             }
 
-            // Live 1080x1080 preview
+            // Live 1080x1350 (4:5) preview
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
+                    .fillMaxWidth(0.72f)
                     .align(Alignment.CenterHorizontally)
-                    .aspectRatio(1f)
+                    .aspectRatio(4f / 5f)
                     .clip(RoundedCornerShape(FocusRadius.card))
                     .background(FocusTheme.palette.surfaceElevated)
                     .border(BorderStroke(0.8.dp, FocusTheme.palette.surfaceStroke), RoundedCornerShape(FocusRadius.card)),
@@ -264,11 +268,18 @@ fun ShareCardSheet(
                     val bmp = previewBitmap ?: return@PrimaryActionButton
                     isBusy = true
                     scope.launch {
-                        val file = withContext(Dispatchers.IO) { ShareCardRenderer.writeToCachePng(context, bmp) }
-                        val caption = ShareCardRenderer.buildCaption(cardData, isBn)
-                        ShareCardRenderer.copyCaption(context, caption)
+                        val fileResult = withContext(Dispatchers.IO) {
+                            runCatching { ShareCardRenderer.writeToCachePng(context, bmp) }
+                        }
                         isBusy = false
-                        ShareCardRenderer.sharePng(context, file, caption)
+                        fileResult.onSuccess { file ->
+                            val caption = ShareCardRenderer.buildCaption(cardData, isBn)
+                            ShareCardRenderer.copyCaption(context, caption)
+                            ShareCardRenderer.sharePng(context, file, caption)
+                        }.onFailure {
+                            val err = if (isBn) "ছবি তৈরি করা যায়নি।" else "Could not prepare share image."
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 },
             )

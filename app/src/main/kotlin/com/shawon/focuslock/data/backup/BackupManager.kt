@@ -135,10 +135,10 @@ class BackupManager(
                         startHour = obj.optInt("startHour", 9).coerceIn(0, 23),
                         startMinute = obj.optInt("startMinute", 0).coerceIn(0, 59),
                         durationMinutes = obj.optInt("durationMinutes", 45).coerceIn(5, 720),
-                        repeatDays = AppJson.decodeIntSet(obj.optString("repeatDays", null))
+                        repeatDays = AppJson.decodeIntSet(obj.optString("repeatDays", ""))
                             .ifEmpty { setOf(1, 2, 3, 4, 5) },
                         enabled = if (lockedUntil != null) true else obj.optBoolean("enabled", true),
-                        allowedPackages = AppJson.decodeStringSet(obj.optString("allowedPackages", null)),
+                        allowedPackages = AppJson.decodeStringSet(obj.optString("allowedPackages", "")),
                         blockingMode = BlockingMode.safeValueOf(obj.optString("blockingMode", BlockingMode.ALLOWLIST.name)),
                         lockedUntilWallMs = lockedUntil,
                     )
@@ -179,7 +179,7 @@ class BackupManager(
                         exitReason = SessionExitReason.safeValueOf(obj.optString("exitReason", SessionExitReason.COMPLETED.name)),
                         extensionCount = obj.optInt("extensionCount", 0).coerceAtLeast(0),
                         usedParachute = obj.optBoolean("usedParachute", false),
-                        allowedPackages = AppJson.decodeStringSet(obj.optString("allowedPackages", null)),
+                        allowedPackages = AppJson.decodeStringSet(obj.optString("allowedPackages", "")),
                         routineId = routineId,
                         dayKey = dayKey,
                         bootCount = obj.optInt("bootCount", -1),

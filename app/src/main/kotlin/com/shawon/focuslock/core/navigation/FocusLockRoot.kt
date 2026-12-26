@@ -757,6 +757,10 @@ fun FocusLockRoot(
                                                         parachuteTokens = prefs.parachuteTokens,
                                                         maxParachuteTokens = prefs.maxParachuteTokens,
                                                         showTitle = false,
+                                                        onShareTower = {
+                                                            shareSheetNote = ""
+                                                            shareSheetMode = ShareCardMode.ALL_TIME
+                                                        },
                                                     )
                                                 }
                                             }
