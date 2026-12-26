@@ -491,4 +491,48 @@ object AppIcons {
             }
         }
     }
+
+    val Share: ImageVector by lazy {
+        outlineIcon("Share") {
+            strokePath {
+                moveTo(18f, 5f)
+                curveTo(19.1f, 5f, 20f, 5.9f, 20f, 7f)
+                curveTo(20f, 8.1f, 19.1f, 9f, 18f, 9f)
+                curveTo(16.9f, 9f, 16f, 8.1f, 16f, 7f)
+                curveTo(16f, 5.9f, 16.9f, 5f, 18f, 5f); close()
+                moveTo(6f, 10f)
+                curveTo(7.1f, 10f, 8f, 10.9f, 8f, 12f)
+                curveTo(8f, 13.1f, 7.1f, 14f, 6f, 14f)
+                curveTo(4.9f, 14f, 4f, 13.1f, 4f, 12f)
+                curveTo(4f, 10.9f, 4.9f, 10f, 6f, 10f); close()
+                moveTo(18f, 15f)
+                curveTo(19.1f, 15f, 20f, 15.9f, 20f, 17f)
+                curveTo(20f, 18.1f, 19.1f, 19f, 18f, 19f)
+                curveTo(16.9f, 19f, 16f, 18.1f, 16f, 17f)
+                curveTo(16f, 15.9f, 16.9f, 15f, 18f, 15f); close()
+                moveTo(7.8f, 11.1f); lineTo(16.2f, 7.9f)
+                moveTo(7.8f, 12.9f); lineTo(16.2f, 16.1f)
+            }
+        }
+    }
+
+    val Community: ImageVector by lazy {
+        outlineIcon("Community") {
+            strokePath {
+                moveTo(9f, 11f)
+                curveTo(10.66f, 11f, 12f, 9.66f, 12f, 8f)
+                curveTo(12f, 6.34f, 10.66f, 5f, 9f, 5f)
+                curveTo(7.34f, 5f, 6f, 6.34f, 6f, 8f)
+                curveTo(6f, 9.66f, 7.34f, 11f, 9f, 11f); close()
+                moveTo(3.5f, 19f)
+                curveTo(3.5f, 15.96f, 5.96f, 14f, 9f, 14f)
+                curveTo(12.04f, 14f, 14.5f, 15.96f, 14.5f, 19f)
+                moveTo(15.5f, 11f)
+                curveTo(16.88f, 11f, 18f, 9.88f, 18f, 8.5f)
+                curveTo(18f, 7.12f, 16.88f, 6f, 15.5f, 6f)
+                moveTo(16.5f, 14.5f)
+                curveTo(18.7f, 14.8f, 20.5f, 16.4f, 20.5f, 19f)
+            }
+        }
+    }
 }

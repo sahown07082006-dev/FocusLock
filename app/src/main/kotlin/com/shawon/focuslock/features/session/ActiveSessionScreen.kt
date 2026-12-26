@@ -517,6 +517,7 @@ private fun SessionCountdownLeaf(
 @Composable
 fun SessionCompletionScreen(
     record: SessionRecord,
+    onShareCard: (() -> Unit)? = null,
     onDone: () -> Unit,
 ) {
     val strings = FocusTheme.strings
@@ -591,6 +592,14 @@ fun SessionCompletionScreen(
             }
             Spacer(Modifier.height(FocusSpacing.xxl))
             PrimaryActionButton(text = strings.common.done, onClick = onDone)
+            if (onShareCard != null) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryActionButton(
+                    text = if (strings.isBangla) "ফটো কার্ড শেয়ার করুন" else "Share photo card",
+                    icon = AppIcons.Share,
+                    onClick = onShareCard,
+                )
+            }
         }
     }
 }

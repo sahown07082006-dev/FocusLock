@@ -44,7 +44,9 @@ import com.shawon.focuslock.core.designsystem.FocusMotion
 import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.FocusTopBar
+import com.shawon.focuslock.core.designsystem.SectionHeader
 import com.shawon.focuslock.core.designsystem.StatusPill
+import com.shawon.focuslock.core.share.CommunityLinks
 import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
@@ -90,6 +92,8 @@ fun SettingsScreen(
     onImportBackupJson: (String) -> Result<String>,
     onDeleteAllData: () -> Unit,
     onResetTours: () -> Unit = {},
+    onShareProgress: (() -> Unit)? = null,
+    onShareAppCard: (() -> Unit)? = null,
     onRestartOnboarding: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -353,7 +357,76 @@ fun SettingsScreen(
                     }
                 }
 
-                Spacer(Modifier.height(FocusSpacing.sm))
+                SectionHeader(
+                    title = if (strings.isBangla) "শেয়ার ও কমিউনিটি" else "SHARE & COMMUNITY",
+                )
+                FocusCard(padding = 0.dp) {
+                    if (onShareProgress != null) {
+                        FocusListRow(
+                            title = if (strings.isBangla) "প্রগ্রেস কার্ড শেয়ার করুন" else "Share progress card",
+                            subtitle = if (strings.isBangla) "আজ, 7 দিন, 30 দিন বা সর্বমোট ফটো কার্ড" else "Today, 7d, 30d or all-time photo card",
+                            icon = AppIcons.Share,
+                            onClick = onShareProgress,
+                            trailing = {
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = FocusTheme.palette.textMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                        FocusDivider(horizontalPadding = FocusSpacing.lg)
+                    }
+                    if (onShareAppCard != null) {
+                        FocusListRow(
+                            title = if (strings.isBangla) "FocusLock শেয়ার করুন" else "Share FocusLock",
+                            subtitle = if (strings.isBangla) "বন্ধুদের পাঠানোর জন্য অ্যাপ কার্ড" else "Branded invite card for friends",
+                            icon = AppIcons.Leaf,
+                            onClick = onShareAppCard,
+                            trailing = {
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = FocusTheme.palette.textMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                        FocusDivider(horizontalPadding = FocusSpacing.lg)
+                    }
+                    FocusListRow(
+                        title = if (strings.isBangla) "Facebook গ্রুপ" else "Facebook Group",
+                        subtitle = if (strings.isBangla) "কার্ড শেয়ার, প্রশ্ন ও ফিডব্যাক" else "Share cards, tips & feedback",
+                        icon = AppIcons.Community,
+                        onClick = { CommunityLinks.openUrl(context, CommunityLinks.FACEBOOK_GROUP) },
+                        trailing = {
+                            Icon(
+                                imageVector = AppIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = FocusTheme.palette.textMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                    FocusDivider(horizontalPadding = FocusSpacing.lg)
+                    FocusListRow(
+                        title = if (strings.isBangla) "Telegram চ্যানেল" else "Telegram Channel",
+                        subtitle = "@FocusLock786",
+                        icon = AppIcons.Bell,
+                        onClick = { CommunityLinks.openUrl(context, CommunityLinks.TELEGRAM_CHANNEL) },
+                        trailing = {
+                            Icon(
+                                imageVector = AppIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = FocusTheme.palette.textMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
+
+                Spacer(Modifier.height(FocusSpacing.xs))
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,

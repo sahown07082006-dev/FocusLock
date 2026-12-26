@@ -55,6 +55,7 @@ import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.permissions.RestrictedGuideTarget
 import com.shawon.focuslock.core.permissions.RestrictedPermissionGuideSheet
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.core.share.CommunityLinks
 import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.RoutineMissedPolicy
@@ -1231,6 +1232,48 @@ fun AboutSettingsPage(
                         tint = FocusTheme.palette.textMuted,
                     )
                 },
+            )
+        }
+
+        SectionHeader(
+            title = if (strings.isBangla) "কমিউনিটি ও সহায়তা" else "COMMUNITY & SUPPORT",
+        )
+        FocusCard(padding = 0.dp) {
+            FocusListRow(
+                title = if (strings.isBangla) "Facebook গ্রুপ" else "Facebook Group",
+                icon = AppIcons.Community,
+                onClick = { CommunityLinks.openUrl(context, CommunityLinks.FACEBOOK_GROUP) },
+                trailing = { Icon(AppIcons.ChevronRight, null, tint = FocusTheme.palette.textMuted) },
+            )
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            FocusListRow(
+                title = if (strings.isBangla) "Facebook পেজ" else "Facebook Page",
+                icon = AppIcons.Share,
+                onClick = { CommunityLinks.openUrl(context, CommunityLinks.FACEBOOK_PAGE) },
+                trailing = { Icon(AppIcons.ChevronRight, null, tint = FocusTheme.palette.textMuted) },
+            )
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            FocusListRow(
+                title = if (strings.isBangla) "Telegram চ্যানেল" else "Telegram Channel",
+                subtitle = "@FocusLock786",
+                icon = AppIcons.Bell,
+                onClick = { CommunityLinks.openUrl(context, CommunityLinks.TELEGRAM_CHANNEL) },
+                trailing = { Icon(AppIcons.ChevronRight, null, tint = FocusTheme.palette.textMuted) },
+            )
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            FocusListRow(
+                title = if (strings.isBangla) "Telegram গ্রুপ" else "Telegram Community",
+                subtitle = "@FocusLockCommunity",
+                icon = AppIcons.Community,
+                onClick = { CommunityLinks.openUrl(context, CommunityLinks.TELEGRAM_GROUP) },
+                trailing = { Icon(AppIcons.ChevronRight, null, tint = FocusTheme.palette.textMuted) },
+            )
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
+            FocusListRow(
+                title = if (strings.isBangla) "বাগ রিপোর্ট (GitHub Issues)" else "Report a bug (GitHub Issues)",
+                icon = AppIcons.Info,
+                onClick = { CommunityLinks.openUrl(context, CommunityLinks.GITHUB_ISSUES) },
+                trailing = { Icon(AppIcons.ChevronRight, null, tint = FocusTheme.palette.textMuted) },
             )
         }
 

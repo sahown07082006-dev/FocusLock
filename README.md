@@ -10,6 +10,7 @@
 [![Download Latest APK](https://img.shields.io/badge/Download_APK-Latest_Release-315C40?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahown07082006-dev/FocusLock/releases/latest/download/app-release.apk)
 [![Latest Version](https://img.shields.io/github/v/release/sahown07082006-dev/FocusLock?color=237A4B&label=Version&style=for-the-badge)](https://github.com/sahown07082006-dev/FocusLock/releases/latest)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahown07082006-dev/FocusLock/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 
 <br/>
 
@@ -52,7 +53,7 @@
 ## Installation & Android 13+ Sideload Guide
 
 1. **Download** the signed APK directly: [app-release.apk (Latest)](https://github.com/sahown07082006-dev/FocusLock/releases/latest/download/app-release.apk)  
-   *(Optional: verify integrity with `FocusLock-v1.9.sha256.txt` from the [Releases page](https://github.com/sahown07082006-dev/FocusLock/releases/latest).)*
+   *(Optional: verify integrity with `FocusLock-v2.0.sha256.txt` from the [Releases page](https://github.com/sahown07082006-dev/FocusLock/releases/latest).)*
 2. Install on Android 8.0+ (API 26+).
 3. **Android 13–16 "Restricted Settings" (3 quick steps):**
    - **Step 1:** Open **Accessibility** and try switching **FocusLock** ON once so Android shows the *"Restricted setting"* popup. *(App Info hides the option until you tap it once.)*
@@ -107,8 +108,16 @@
 
 ---
 
-## Feedback & Bugs
+## Community & Support / কমিউনিটি
 
-Found an OEM-specific issue or have a feature idea? Open an issue on [GitHub Issues](https://github.com/sahown07082006-dev/FocusLock/issues).
+- **Facebook Group:** [Join FocusLock Community](https://www.facebook.com/groups/1974866320539596/)
+- **Facebook Page:** [FocusLock Page](https://www.facebook.com/profile.php?id=61598242373830)
+- **Telegram Channel (Releases):** [@FocusLock786](https://t.me/FocusLock786)
+- **Telegram Community Group:** [@FocusLockCommunity](https://t.me/FocusLockCommunity)
+- **Bug Reports & Feature Requests:** [GitHub Issues](https://github.com/sahown07082006-dev/FocusLock/issues)
+
+## License
+
+FocusLock is licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
 
 Built by **[Shawon](https://github.com/sahown07082006-dev)**.

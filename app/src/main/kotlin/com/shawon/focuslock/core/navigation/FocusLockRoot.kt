@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.AppIcons
 import com.shawon.focuslock.core.designsystem.FocusDivider
+import com.shawon.focuslock.core.designsystem.FocusIconButton
 import com.shawon.focuslock.core.designsystem.FocusLockTheme
 import com.shawon.focuslock.core.designsystem.FocusMotion
 import com.shawon.focuslock.core.designsystem.FocusRadius
@@ -68,7 +69,9 @@ import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.core.update.ReleaseUpdateInfo
 import com.shawon.focuslock.core.update.UpdateCheckResult
+import com.shawon.focuslock.core.share.ShareCardMode
 import com.shawon.focuslock.features.settings.InAppUpdateDialog
+import com.shawon.focuslock.features.share.ShareCardSheet
 import com.shawon.focuslock.di.AppContainer
 import com.shawon.focuslock.domain.model.ActiveSessionSnapshot
 import com.shawon.focuslock.domain.model.BlockingMode
@@ -223,6 +226,8 @@ fun FocusLockRoot(
     var showSessionHealthDialog by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var shareSheetMode by remember { mutableStateOf<ShareCardMode?>(null) }
+    var shareSheetNote by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     var homeSelectedMinutes by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes.coerceIn(1, 4320)) }
     var lastDefaultDuration by rememberSaveable { mutableIntStateOf(prefs.defaultDurationMinutes) }
@@ -265,6 +270,7 @@ fun FocusLockRoot(
     LaunchedEffect(coarseSession.isRunning) {
         if (coarseSession.isRunning) {
             tourController.dismissAll()
+            shareSheetMode = null
         }
     }
 
@@ -464,6 +470,10 @@ fun FocusLockRoot(
                             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                                 SessionCompletionScreen(
                                     record = coarseSession.lastCompletedRecord!!,
+                                    onShareCard = {
+                                        shareSheetNote = coarseSession.lastCompletedRecord?.intention.orEmpty()
+                                        shareSheetMode = ShareCardMode.TODAY
+                                    },
                                     onDone = { container.sessionCoordinator.clearLastCompletedSummary() },
                                 )
                             }
@@ -697,13 +707,31 @@ fun FocusLockRoot(
                                                         color = FocusTheme.palette.textPrimary,
                                                     )
                                                 }
-                                                HelpIconButton(
-                                                    onClick = {
-                                                        tourController.openHelpMenu(
-                                                            if (statsSubTab == 0) TourId.INSIGHTS else TourId.PROGRESS,
-                                                        )
-                                                    },
-                                                )
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    FocusIconButton(
+                                                        icon = AppIcons.Share,
+                                                        contentDescription = if (rootStrings.isBangla) "ফটো কার্ড শেয়ার" else "Share photo card",
+                                                        onClick = {
+                                                            shareSheetNote = ""
+                                                            shareSheetMode = if (statsSubTab == 0) ShareCardMode.WEEK else ShareCardMode.ALL_TIME
+                                                        },
+                                                        size = 38.dp,
+                                                        iconSize = 18.dp,
+                                                        tint = FocusTheme.palette.textSecondary,
+                                                        containerColor = FocusTheme.palette.surface,
+                                                        strokeColor = FocusTheme.palette.surfaceStroke.copy(alpha = 0.8f),
+                                                    )
+                                                    HelpIconButton(
+                                                        onClick = {
+                                                            tourController.openHelpMenu(
+                                                                if (statsSubTab == 0) TourId.INSIGHTS else TourId.PROGRESS,
+                                                            )
+                                                        },
+                                                    )
+                                                }
                                             }
                                             Spacer(Modifier.height(FocusSpacing.sm))
                                             FocusSegmentedControl(
@@ -780,6 +808,14 @@ fun FocusLockRoot(
                                             container.backupManager.wipeAllLocalData(uninstallLocked = lockState.uninstallLocked)
                                         },
                                         onResetTours = { container.guidanceStore.resetAllTours() },
+                                        onShareProgress = {
+                                            shareSheetNote = ""
+                                            shareSheetMode = if (stats.todayFocusedMs > 0L) ShareCardMode.TODAY else ShareCardMode.ALL_TIME
+                                        },
+                                        onShareAppCard = {
+                                            shareSheetNote = ""
+                                            shareSheetMode = ShareCardMode.PROMO
+                                        },
                                         onRestartOnboarding = {
                                             container.preferencesStore.update { it.copy(onboardingCompleted = false) }
                                         },
@@ -829,6 +865,17 @@ fun FocusLockRoot(
                         preloadedInfo = availableUpdate,
                         resumeRefreshTick = resumeTick,
                         onDismiss = { showUpdateDialog = false },
+                    )
+                }
+
+                shareSheetMode?.let { initialMode ->
+                    ShareCardSheet(
+                        sessions = history,
+                        dailyGoalMinutes = prefs.dailyGoalMinutes,
+                        qualifyingMinutesPerDay = prefs.qualifyingMinutesPerDay,
+                        initialMode = initialMode,
+                        initialNote = shareSheetNote,
+                        onDismiss = { shareSheetMode = null },
                     )
                 }
             }
