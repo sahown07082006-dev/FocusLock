@@ -21,6 +21,7 @@ class UsageStatsFallbackDetector(
     private var job: Job? = null
     private var lastEventTimeMs: Long = 0L
     private var lastDetectedPackage: String? = null
+    private var initialStatsChecked: Boolean = false
 
     fun isRunning(): Boolean = job?.isActive == true
 
@@ -51,6 +52,7 @@ class UsageStatsFallbackDetector(
         job?.cancel()
         job = null
         lastDetectedPackage = null
+        initialStatsChecked = false
     }
 
     private fun queryLatestForegroundPackage(): String? {
@@ -87,7 +89,8 @@ class UsageStatsFallbackDetector(
                 lastEventTimeMs = latestTs
                 return latestPkg
             }
-            if (lastDetectedPackage == null) {
+            if (!initialStatsChecked && lastDetectedPackage == null) {
+                initialStatsChecked = true
                 val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 120_000L, now)
                 val recent = stats?.filter { it.lastTimeUsed in (now - 120_000L)..(now + FUTURE_SKEW_TOLERANCE_MS) }
                     ?.maxByOrNull { it.lastTimeUsed }

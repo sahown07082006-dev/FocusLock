@@ -5,7 +5,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 
 object SettingsTamperDetector {
 
-    private const val MAX_NODES = 160
+    private const val MAX_NODES = 120
 
     private data class ScreenTextSnapshot(
         val allTexts: List<String>,
@@ -24,8 +24,14 @@ object SettingsTamperDetector {
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
         allowedPackages: Set<String> = BlockDecisionEngine.SETTINGS_PACKAGES,
+        isDeviceAdminActive: Boolean = true,
     ): Boolean {
-        return isFocusLockUninstallProtectionScreen(rootInActiveWindow, windows, allowedPackages)
+        return isFocusLockUninstallProtectionScreen(
+            rootInActiveWindow = rootInActiveWindow,
+            windows = windows,
+            allowedPackages = allowedPackages,
+            isDeviceAdminActive = isDeviceAdminActive,
+        )
     }
 
     fun isPowerMenuDialogVisible(
@@ -48,11 +54,12 @@ object SettingsTamperDetector {
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
         allowedPackages: Set<String>? = BlockDecisionEngine.SETTINGS_PACKAGES,
+        isDeviceAdminActive: Boolean = true,
     ): Boolean {
         return evaluatePerWindow(rootInActiveWindow, windows, allowedPackages) { snap ->
             if (isUpdateOrRestrictedSettingsScreen(snap)) return@evaluatePerWindow false
             snap.hasFocusLockIdentity && (
-                isDeviceAdminDeactivateScreen(snap) ||
+                isDeviceAdminDeactivateScreen(snap, isDeviceAdminActive) ||
                     isAppInfoOrUninstallDialog(snap) ||
                     isAccessibilityDetailScreen(snap)
                 )
@@ -107,34 +114,58 @@ object SettingsTamperDetector {
         return false
     }
 
-    private fun isDeviceAdminDeactivateScreen(snap: ScreenTextSnapshot): Boolean {
-        val looksLikeActivation = (
-            snap.anyContains("activate this device admin") ||
-                snap.anyContains("activate device admin") ||
-                snap.actionMatches("activate") ||
-                snap.anyEquals("activate")
-            ) && !snap.anyContains("deactivate")
-        if (looksLikeActivation) return false
+    private fun isDeviceAdminDeactivateScreen(
+        snap: ScreenTextSnapshot,
+        isDeviceAdminActive: Boolean,
+    ): Boolean {
+        if (!isDeviceAdminActive) return false
 
-        val hasExplicitDeactivatePhrase = snap.anyContains("deactivate this device admin") ||
+        val activeStatusCount = snap.allTexts.count { it == "active" || it == "inactive" || it == "সক্রিয়" }
+        val looksLikeAdminList = snap.anyEquals("device admin apps") ||
+            snap.anyEquals("device administrators") ||
+            snap.anyEquals("phone administrators") ||
+            snap.anyContains("ডিভাইস অ্যাডমিন অ্যাপ") ||
+            snap.anyContains("ডিভাইস অ্যাডমিনিস্ট্রেটর") ||
+            activeStatusCount >= 2 ||
+            snap.anyContains("find my device") ||
+            snap.anyContains("erase all data")
+        if (looksLikeAdminList) return false
+
+        val hasDeactivatePhrase = snap.anyContains("deactivate this device admin") ||
             snap.anyContains("deactivate device admin") ||
             snap.anyContains("deactivate & uninstall") ||
             snap.anyContains("deactivate and uninstall") ||
             snap.anyContains("remove active admin") ||
             snap.anyContains("revoke device admin") ||
             snap.anyContains("canceling this admin") ||
-            snap.anyContains("নিষ্ক্রিয়")
+            snap.anyContains("this admin app") ||
+            snap.anyContains("this device admin") ||
+            snap.anyContains("নিষ্ক্রিয়") ||
+            snap.anyContains("অ্যাডমিন বন্ধ") ||
+            snap.anyContains("অ্যাডমিন সরান")
 
-        if (hasExplicitDeactivatePhrase) return true
+        if (hasDeactivatePhrase) return true
 
-        val hasDeactivateButton = snap.actionMatches("deactivate") ||
+        val hasDeactivateAction = snap.actionMatches("deactivate") ||
             snap.anyEquals("deactivate") ||
             snap.anyEquals("deactivate & uninstall") ||
-            snap.anyEquals("deactivate and uninstall")
-        val hasAdminContext = snap.anyContains("device admin") ||
-            snap.anyContains("active admin")
+            snap.anyEquals("deactivate and uninstall") ||
+            snap.anyEquals("remove") ||
+            snap.actionMatches("disable") ||
+            snap.anyEquals("বন্ধ করুন")
 
-        return hasDeactivateButton && hasAdminContext
+        val hasAdminContext = snap.anyContains("device admin") ||
+            snap.anyContains("active admin") ||
+            snap.anyContains("device administrator") ||
+            snap.anyContains("ডিভাইস অ্যাডমিন")
+
+        val hasFocusLockAdminPolicy = snap.anyContains("lock the screen") ||
+            snap.anyContains("control how and when the screen locks") ||
+            snap.anyContains("allow this app to perform") ||
+            snap.anyContains("prevents accidental uninstall") ||
+            snap.anyContains("স্ক্রিন লক")
+
+        return hasAdminContext && (hasDeactivateAction || hasFocusLockAdminPolicy)
     }
 
     private fun isUninstallConfirmationMessage(snap: ScreenTextSnapshot): Boolean {
@@ -152,8 +183,7 @@ object SettingsTamperDetector {
     }
 
     private fun isLauncherUninstallDialogOnly(snap: ScreenTextSnapshot): Boolean {
-        // Reject full Home workspace / app drawer / FocusLock home widget noise.
-        if (snap.allTexts.size > 16) return false
+        if (snap.allTexts.size > 14) return false
         if (snap.anyContains("widgets") ||
             snap.anyContains("wallpaper") ||
             snap.anyContains("home settings") ||
@@ -196,8 +226,6 @@ object SettingsTamperDetector {
 
         if (hasUninstallAction && hasForceStop) return true
 
-        // Ignore multi-app lists without overriding real App Info screens
-        // (MIUI App Info has "Autostart", AOSP App Info has "Display over other apps").
         val looksLikeMultiAppList = !hasForceStop && !hasUninstallAction && (
             snap.anyContains("manage apps") ||
                 snap.anyContains("all apps") ||
@@ -270,8 +298,8 @@ object SettingsTamperDetector {
     }
 
     private fun collectTreeSnapshot(root: AccessibilityNodeInfo): ScreenTextSnapshot {
-        val allTexts = ArrayList<String>(36)
-        val actionTexts = ArrayList<String>(16)
+        val allTexts = ArrayList<String>(32)
+        val actionTexts = ArrayList<String>(14)
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0

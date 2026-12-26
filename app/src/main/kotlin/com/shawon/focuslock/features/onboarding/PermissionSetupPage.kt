@@ -186,6 +186,49 @@ fun PermissionSetupPage(
                 onClick = onOpenBatteryOptimization,
             )
 
+            if (PermissionManager.isRestrictiveOem()) {
+                FocusCard(padding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isBn) "অটো-স্টার্ট ($oemName)" else "Autostart ($oemName)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = FocusTheme.palette.textPrimary,
+                            )
+                            Text(
+                                text = ob.badgeRecommended,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FocusTheme.palette.textMuted,
+                            )
+                        }
+                        StatusPill(
+                            label = if (isBn) "খুলুন" else "Open",
+                            tint = FocusTheme.palette.accent,
+                            background = FocusTheme.palette.accentSoft,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (isBn) {
+                            "ফোন যেন ব্যাকগ্রাউন্ডে Accessibility ও FocusLock থামিয়ে না দেয়, সেজন্য Autostart চালু রাখুন।"
+                        } else {
+                            "Enable Autostart so your phone does not pause Accessibility or FocusLock in the background."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryActionButton(
+                        text = if (isBn) "অটো-স্টার্ট সেটিংস খুলুন" else "Open Autostart Settings",
+                        onClick = { PermissionManager.openOemAutostartSettings(context) },
+                    )
+                }
+            }
+
             PermissionSetupCard(
                 title = ob.permUsageTitle,
                 badge = ob.badgeOptional,

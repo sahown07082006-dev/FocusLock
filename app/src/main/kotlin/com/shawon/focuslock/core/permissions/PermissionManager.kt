@@ -231,9 +231,27 @@ object PermissionManager {
     }
 
     fun openBatteryOptimizationSettings(context: Context) {
+        if (!isIgnoringBatteryOptimizations(context)) {
+            val direct = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}"),
+            )
+            if (tryStart(context, direct)) return
+        }
         if (!tryStart(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
             openAppInfoSettings(context)
         }
+    }
+
+    fun isRestrictiveOem(): Boolean {
+        val m = Build.MANUFACTURER.orEmpty().lowercase()
+        return listOf(
+            "xiaomi", "redmi", "poco",
+            "oppo", "realme", "oneplus",
+            "vivo", "iqoo",
+            "infinix", "tecno", "itel", "transsion",
+            "huawei", "honor", "asus", "meizu",
+        ).any { m.contains(it) }
     }
 
     fun openOemAutostartSettings(context: Context): Boolean {
@@ -247,6 +265,8 @@ object PermissionManager {
             ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
             ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
             ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
             ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity"),
         )
         for (component in candidates) {

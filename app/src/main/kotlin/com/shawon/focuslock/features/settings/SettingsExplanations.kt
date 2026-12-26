@@ -83,7 +83,7 @@ object SettingsExplanations {
             id = "uninstall_lock",
             title = "Uninstall lock",
             whatItDoes = "Protects FocusLock from uninstallation or having Accessibility/Device Admin disabled for a chosen duration (1h–15d), even when no focus session is running.",
-            whenOn = "Opening FocusLock's App Info, Accessibility toggle, Device Admin deactivation, or launcher uninstall dialog triggers an instant 0ms touch-blocking overlay, closes the tamper screen back to Home, and locks the phone screen.",
+            whenOn = "Opening FocusLock's App Info, Accessibility toggle, Device Admin deactivation, or launcher uninstall dialog triggers an instant touch-blocking overlay and closes the tamper screen back to Home.",
             whenOff = "FocusLock's App Info, Accessibility, and Device Admin screens can be opened normally outside Strict sessions.",
             requirements = "Accessibility Service (required to detect tamper screens). Device Admin (required for screen auto-lock).",
             limitations = "Cannot be cancelled or shortened early once enabled — only extended. Cannot stop Safe Mode or ADB uninstall on non-Device-Owner devices.",

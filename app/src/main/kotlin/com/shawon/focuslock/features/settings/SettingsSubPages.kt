@@ -282,6 +282,42 @@ fun ProtectionSettingsPage(
                 PermissionManager.openExactAlarmSettings(context)
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
+            SettingsStatusRow(
+                label = if (isBn) "ব্যাটারি আনরেস্ট্রিক্টেড" else "Battery unrestricted",
+                active = health.batteryOptimizedIgnored,
+            ) {
+                PermissionManager.openBatteryOptimizationSettings(context)
+            }
+            if (PermissionManager.isRestrictiveOem()) {
+                FocusDivider(horizontalPadding = FocusSpacing.lg)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { PermissionManager.openOemAutostartSettings(context) }
+                        .padding(horizontal = FocusSpacing.lg, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isBn) "অটো-স্টার্ট (${oemGuidance.manufacturerName})" else "Autostart (${oemGuidance.manufacturerName})",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = FocusTheme.palette.textPrimary,
+                        )
+                        Text(
+                            text = if (isBn) "ব্যাকগ্রাউন্ডে বন্ধ হওয়া ঠেকাতে চালু রাখুন" else "Keep ON so phone won't kill FocusLock",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.textMuted,
+                        )
+                    }
+                    StatusPill(
+                        label = if (isBn) "খুলুন" else "Open",
+                        tint = FocusTheme.palette.accent,
+                        background = FocusTheme.palette.accentSoft,
+                    )
+                }
+            }
+            FocusDivider(horizontalPadding = FocusSpacing.lg)
             if (adminActive && uninstallLocked) {
                 Row(
                     modifier = Modifier

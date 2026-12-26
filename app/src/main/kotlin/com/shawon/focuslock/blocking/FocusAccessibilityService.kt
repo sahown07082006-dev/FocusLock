@@ -17,6 +17,7 @@ import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.admin.DeviceAdminHelper
 import com.shawon.focuslock.core.i18n.AppStringsProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.session.SessionServiceBridge
 import com.shawon.focuslock.session.UninstallLockManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +28,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingHomeRunnable: Runnable? = null
-    private var pendingLockVerifyRunnable: Runnable? = null
+    private var pendingVerifyRunnable: Runnable? = null
     private var pendingCurtainHomeRunnable: Runnable? = null
 
     private var cachedPowerManager: PowerManager? = null
@@ -39,19 +40,19 @@ class FocusAccessibilityService : AccessibilityService() {
     private var isScreenInteractive: Boolean = true
 
     @Volatile
-    private var lastUnlockElapsedMs: Long = 0L
+    private var cachedAdminActive: Boolean = false
+
+    @Volatile
+    private var lastAdminCheckElapsedMs: Long = 0L
 
     private var lastPowerMenuDismissAtMs: Long = 0L
     private var lastPowerLockAtMs: Long = 0L
     private var lastShadeDismissAtMs: Long = 0L
     private var lastTamperScanAtMs: Long = 0L
     private var lastUninstallScanAtMs: Long = 0L
-    private var lastUninstallEscapeAtMs: Long = 0L
-    private var lastUninstallLockAtMs: Long = 0L
+    private var lastSettingsEscapeAtMs: Long = 0L
+    private var lastLauncherEscapeAtMs: Long = 0L
     private var lastHomeEjectAtMs: Long = 0L
-    private var lockBurstCount: Int = 0
-    private var lockBurstWindowStartMs: Long = 0L
-    private var lockCircuitBreakerUntilMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -77,14 +78,12 @@ class FocusAccessibilityService : AccessibilityService() {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_OFF -> {
                         isScreenInteractive = false
+                        cancelPendingUninstallRunnables()
                         shieldOverlay?.hide()
-                        cancelPendingCurtainHome()
                         (application as? FocusLockApp)?.container?.blockingController?.dismissOverlayImmediate()
                     }
-                    Intent.ACTION_SCREEN_ON -> isScreenInteractive = true
-                    Intent.ACTION_USER_PRESENT -> {
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                         isScreenInteractive = true
-                        lastUnlockElapsedMs = SystemClock.elapsedRealtime()
                     }
                 }
             }
@@ -96,6 +95,15 @@ class FocusAccessibilityService : AccessibilityService() {
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         screenReceiver = receiver
+    }
+
+    private fun isDeviceAdminActiveCached(): Boolean {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed - lastAdminCheckElapsedMs > ADMIN_CACHE_MS) {
+            cachedAdminActive = DeviceAdminHelper.isAdminActive(this)
+            lastAdminCheckElapsedMs = nowElapsed
+        }
+        return cachedAdminActive
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -132,38 +140,38 @@ class FocusAccessibilityService : AccessibilityService() {
 
         if (isWindowContent && !isSettingsPkg) return
 
-        // 0. Standalone timed Uninstall / Device-Admin / Accessibility / Launcher-Uninstall guard
         if (uninstallLocked) {
             val activeRootPkg = rootInActiveWindow?.packageName?.toString()?.trim()
             if (activeRootPkg != packageName) {
                 val launcherPkgs = container.systemPackagesResolver.launcherPackages()
-                val isLauncherEvent = (isWindowState || isWindowsChanged) && !isSettingsPkg && pkg in launcherPkgs
+                val isLauncherEvent = isWindowState && !isSettingsPkg && pkg in launcherPkgs
 
-                if (isSettingsPkg || isLauncherEvent) {
-                    if (cachedKeyguardManager?.isKeyguardLocked != true) {
-                        val shouldScan = isWindowState ||
-                            isWindowsChanged ||
-                            (isSettingsPkg && now - lastUninstallScanAtMs > TAMPER_SCAN_THROTTLE_MS)
+                if ((isSettingsPkg || isLauncherEvent) && cachedKeyguardManager?.isKeyguardLocked != true) {
+                    val cooldownPassed = if (isSettingsPkg) {
+                        isWindowState || (now - lastUninstallScanAtMs > UNINSTALL_CONTENT_SCAN_MS)
+                    } else {
+                        (now - lastLauncherEscapeAtMs) > LAUNCHER_ESCAPE_COOLDOWN_MS
+                    }
 
-                        if (shouldScan) {
-                            lastUninstallScanAtMs = now
-                            val hit = if (isSettingsPkg) {
-                                SettingsTamperDetector.isFocusLockUninstallProtectionScreen(
-                                    rootInActiveWindow,
-                                    windows,
-                                    allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
-                                )
-                            } else {
-                                SettingsTamperDetector.isLauncherUninstallConfirmationScreen(
-                                    rootInActiveWindow,
-                                    windows,
-                                    allowedPackages = launcherPkgs,
-                                )
-                            }
-                            if (hit) {
-                                triggerLoopFreeUninstallLock(now, fromSettings = isSettingsPkg)
-                                return
-                            }
+                    if (cooldownPassed) {
+                        if (isSettingsPkg) lastUninstallScanAtMs = now
+                        val hit = if (isSettingsPkg) {
+                            SettingsTamperDetector.isFocusLockUninstallProtectionScreen(
+                                rootInActiveWindow = rootInActiveWindow,
+                                windows = windows,
+                                allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
+                                isDeviceAdminActive = isDeviceAdminActiveCached(),
+                            )
+                        } else {
+                            SettingsTamperDetector.isLauncherUninstallConfirmationScreen(
+                                rootInActiveWindow = rootInActiveWindow,
+                                windows = windows,
+                                allowedPackages = launcherPkgs,
+                            )
+                        }
+                        if (hit) {
+                            triggerCalmUninstallEscape(now, fromSettings = isSettingsPkg, launcherPkgs = launcherPkgs)
+                            return
                         }
                     }
                 }
@@ -181,7 +189,6 @@ class FocusAccessibilityService : AccessibilityService() {
         val prefs = container.preferencesStore.current()
         val sessionStrict = prefs.strictModeEnabled || (container.sessionCoordinator.state.value.record?.strictLocked == true)
 
-        // 1. Power-Menu Guard (active session only)
         if ((isWindowState || isWindowsChanged) &&
             sessionStrict &&
             prefs.powerMenuGuardInStrictMode
@@ -207,7 +214,6 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. Notification Shade Guard (only when unlocked)
         if (isWindowState &&
             sessionStrict &&
             prefs.notificationShadeGuardInStrictMode
@@ -226,21 +232,25 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 3. Targeted App Info / Uninstall / Accessibility Guard (active session)
         val guardTamper = prefs.blockSettingsInStrictMode
         if (guardTamper && isSettingsPkg) {
             if (isWindowState || now - lastTamperScanAtMs > TAMPER_SCAN_THROTTLE_MS) {
                 lastTamperScanAtMs = now
                 val isFullSettingsBlock = sessionStrict && prefs.blockSettingsInStrictMode
                 val isFocusLockTamper = isFullSettingsBlock ||
-                    SettingsTamperDetector.isFocusLockTamperScreen(rootInActiveWindow, windows)
+                    SettingsTamperDetector.isFocusLockTamperScreen(
+                        rootInActiveWindow = rootInActiveWindow,
+                        windows = windows,
+                        allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
+                        isDeviceAdminActive = isDeviceAdminActiveCached(),
+                    )
 
                 if (isFocusLockTamper) {
                     val ss = AppStringsProvider.get(this, prefs.language).session
                     shieldOverlay?.show(
                         title = ss.guardSessionActive,
                         subtitle = ss.guardSettingsSub,
-                        durationMs = 900L,
+                        durationMs = 800L,
                     )
                     ejectHomeThrottled(now)
                     container.blockingController.forceBlockRedirect(pkg, DetectionSource.ACCESSIBILITY)
@@ -272,109 +282,82 @@ class FocusAccessibilityService : AccessibilityService() {
         )
     }
 
-    /**
-     * Zero-gap touch shield + immediate Back/Home + verified tamper exit BEFORE lockNow():
-     * - Shield and Back/Home NEVER get blocked by a cooldown, closing rapid-retry exploits.
-     * - lockNow() only fires after Settings / Launcher uninstall dialog is confirmed gone,
-     *   eliminating unlock re-lock loops.
-     */
-    private fun triggerLoopFreeUninstallLock(now: Long, fromSettings: Boolean) {
+    private fun triggerCalmUninstallEscape(
+        now: Long,
+        fromSettings: Boolean,
+        launcherPkgs: Set<String>,
+    ) {
+        val lang = (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: AppLanguage.SYSTEM
+        val ss = AppStringsProvider.get(this, lang).session
 
-        val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
-        shieldOverlay?.show(
-            title = ss.guardUninstallActive,
-            subtitle = ss.guardSecuringSub,
-            durationMs = OVERLAY_HOLD_MS,
-        )
-
-        if (now - lastUninstallEscapeAtMs > ESCAPE_COOLDOWN_MS) {
-            lastUninstallEscapeAtMs = now
+        if (fromSettings) {
+            if (now - lastSettingsEscapeAtMs <= SETTINGS_ESCAPE_COOLDOWN_MS) return
+            lastSettingsEscapeAtMs = now
+            shieldOverlay?.show(
+                title = ss.guardUninstallActive,
+                subtitle = ss.guardClosingSub,
+                durationMs = SETTINGS_OVERLAY_MS,
+            )
+            cancelPendingUninstallRunnables()
             performGlobalAction(GLOBAL_ACTION_BACK)
-
-            if (fromSettings) {
-                cancelPendingUninstallRunnables()
-                val homeTask = Runnable {
-                    lastHomeEjectAtMs = System.currentTimeMillis()
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    launchHomeIntentFallback()
-                }
-                pendingHomeRunnable = homeTask
-                mainHandler.postDelayed(homeTask, UNINSTALL_HOME_DELAY_MS)
-                scheduleLockWhenSettled(attempt = 0, fromSettings = true, delayMs = UNINSTALL_VERIFY_FIRST_MS)
-            } else {
-                // Launcher uninstall dialog: Back closes dialog; verify it disappeared before locking
-                cancelPendingUninstallRunnables()
-                scheduleLockWhenSettled(attempt = 0, fromSettings = false, delayMs = UNINSTALL_VERIFY_FIRST_MS)
+            val homeTask = Runnable {
+                lastHomeEjectAtMs = System.currentTimeMillis()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                launchHomeIntentFallback()
             }
+            pendingHomeRunnable = homeTask
+            mainHandler.postDelayed(homeTask, UNINSTALL_HOME_DELAY_MS)
+            scheduleVerifyClosed(attempt = 0, fromSettings = true, launcherPkgs = launcherPkgs, delayMs = 150L)
+        } else {
+            lastLauncherEscapeAtMs = now
+            shieldOverlay?.show(
+                title = ss.guardUninstallActive,
+                subtitle = ss.guardClosingSub,
+                durationMs = LAUNCHER_OVERLAY_MS,
+            )
+            cancelPendingUninstallRunnables()
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            scheduleVerifyClosed(attempt = 0, fromSettings = false, launcherPkgs = launcherPkgs, delayMs = 180L)
         }
     }
 
-    private fun scheduleLockWhenSettled(attempt: Int, fromSettings: Boolean, delayMs: Long) {
+    private fun scheduleVerifyClosed(
+        attempt: Int,
+        fromSettings: Boolean,
+        launcherPkgs: Set<String>,
+        delayMs: Long,
+    ) {
         val verifyTask = Runnable {
-            val activePkg = rootInActiveWindow?.packageName?.toString()?.trim()
-            val launcherPkgs = (application as? FocusLockApp)?.container?.systemPackagesResolver?.launcherPackages().orEmpty()
-            val tamperStillVisible = if (fromSettings) {
+            val stillVisible = if (fromSettings) {
                 SettingsTamperDetector.isFocusLockUninstallProtectionScreen(
-                    rootInActiveWindow,
-                    windows,
+                    rootInActiveWindow = rootInActiveWindow,
+                    windows = windows,
                     allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
+                    isDeviceAdminActive = isDeviceAdminActiveCached(),
                 )
             } else {
                 SettingsTamperDetector.isLauncherUninstallConfirmationScreen(
-                    rootInActiveWindow,
-                    windows,
+                    rootInActiveWindow = rootInActiveWindow,
+                    windows = windows,
                     allowedPackages = launcherPkgs,
                 )
             }
-            val stillInGenericSettings = fromSettings && activePkg != null && activePkg in BlockDecisionEngine.SETTINGS_PACKAGES
 
-            if ((tamperStillVisible || (stillInGenericSettings && attempt < 2)) && attempt < MAX_SETTLE_ATTEMPTS) {
-                val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
-                shieldOverlay?.show(
-                    title = ss.guardUninstallActive,
-                    subtitle = ss.guardClosingSub,
-                    durationMs = OVERLAY_HOLD_MS,
-                )
+            if (stillVisible && attempt < MAX_VERIFY_ATTEMPTS) {
                 if (fromSettings) {
-                    if (attempt == 0) performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_HOME)
-                    if (attempt <= 1) launchHomeIntentFallback()
+                    if (attempt == 0) launchHomeIntentFallback()
                 } else {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     if (attempt >= 1) performGlobalAction(GLOBAL_ACTION_HOME)
                 }
-                scheduleLockWhenSettled(attempt + 1, fromSettings, UNINSTALL_VERIFY_STEP_MS)
+                scheduleVerifyClosed(attempt + 1, fromSettings, launcherPkgs, 110L)
                 return@Runnable
             }
 
-            val nowMs = System.currentTimeMillis()
-            val justUnlocked = (SystemClock.elapsedRealtime() - lastUnlockElapsedMs) < UNLOCK_GRACE_MS
-            val circuitTripped = nowMs < lockCircuitBreakerUntilMs
-            if (!tamperStillVisible &&
-                !justUnlocked &&
-                !circuitTripped &&
-                cachedPowerManager?.isInteractive == true &&
-                cachedKeyguardManager?.isKeyguardLocked != true &&
-                UninstallLockManager.isLocked(this, nowMs) &&
-                nowMs - lastUninstallLockAtMs > LOCK_COOLDOWN_MS
-            ) {
-                if (nowMs - lockBurstWindowStartMs > LOCK_BURST_WINDOW_MS) {
-                    lockBurstWindowStartMs = nowMs
-                    lockBurstCount = 0
-                }
-                lockBurstCount += 1
-                if (lockBurstCount > MAX_LOCKS_IN_BURST) {
-                    lockCircuitBreakerUntilMs = nowMs + LOCK_CIRCUIT_BREAKER_MS
-                } else {
-                    lastUninstallLockAtMs = nowMs
-                    DeviceAdminHelper.lockDeviceNowIfActive(this)
-                }
-            }
-
-            // Always hide shield cleanly so user can never be trapped on any OEM
-            mainHandler.postDelayed({ shieldOverlay?.hide() }, 240L)
+            mainHandler.postDelayed({ shieldOverlay?.hide() }, 180L)
         }
-        pendingLockVerifyRunnable = verifyTask
+        pendingVerifyRunnable = verifyTask
         mainHandler.postDelayed(verifyTask, delayMs)
     }
 
@@ -400,9 +383,9 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun cancelPendingUninstallRunnables() {
         cancelPendingCurtainHome()
         pendingHomeRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingLockVerifyRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingVerifyRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingHomeRunnable = null
-        pendingLockVerifyRunnable = null
+        pendingVerifyRunnable = null
     }
 
     private fun ejectHomeThrottled(now: Long) {
@@ -440,6 +423,7 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        cancelPendingUninstallRunnables()
         shieldOverlay?.hide()
     }
 
@@ -471,21 +455,18 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val ADMIN_CACHE_MS = 4_000L
         private const val POWER_DISMISS_COOLDOWN_MS = 60L
         private const val POWER_LOCK_COOLDOWN_MS = 1_200L
-        private const val ESCAPE_COOLDOWN_MS = 200L
-        private const val LOCK_COOLDOWN_MS = 8_000L
-        private const val LOCK_BURST_WINDOW_MS = 30_000L
-        private const val MAX_LOCKS_IN_BURST = 2
-        private const val LOCK_CIRCUIT_BREAKER_MS = 25_000L
-        private const val UNLOCK_GRACE_MS = 1_800L
-        private const val OVERLAY_HOLD_MS = 1_800L
+        private const val SETTINGS_ESCAPE_COOLDOWN_MS = 350L
+        private const val LAUNCHER_ESCAPE_COOLDOWN_MS = 950L
+        private const val SETTINGS_OVERLAY_MS = 850L
+        private const val LAUNCHER_OVERLAY_MS = 650L
         private const val UNINSTALL_HOME_DELAY_MS = 45L
-        private const val UNINSTALL_VERIFY_FIRST_MS = 160L
-        private const val UNINSTALL_VERIFY_STEP_MS = 80L
-        private const val MAX_SETTLE_ATTEMPTS = 6
+        private const val MAX_VERIFY_ATTEMPTS = 3
         private const val SHADE_DISMISS_COOLDOWN_MS = 250L
-        private const val TAMPER_SCAN_THROTTLE_MS = 80L
+        private const val TAMPER_SCAN_THROTTLE_MS = 160L
+        private const val UNINSTALL_CONTENT_SCAN_MS = 180L
         private const val HOME_EJECT_COOLDOWN_MS = 350L
         private const val CURTAIN_HOME_DELAY_MS = 180L
 
