@@ -88,6 +88,7 @@ import com.shawon.focuslock.features.settings.SettingsScreen
 import com.shawon.focuslock.session.CommitmentGuard
 import com.shawon.focuslock.data.local.datastore.FocusTemplatesStore
 import com.shawon.focuslock.session.PomodoroManager
+import com.shawon.focuslock.session.PomodoroPhase
 import com.shawon.focuslock.session.SessionResult
 import com.shawon.focuslock.session.UninstallLockManager
 import kotlinx.coroutines.delay
@@ -195,6 +196,7 @@ fun FocusLockRoot(
     val lockState = remember(
         routines,
         coarseSession.isRunning,
+        coarseSession.strictLocked,
         prefs.strictModeEnabled,
         uninstallLockUntilMs,
         resumeTick,
@@ -203,7 +205,7 @@ fun FocusLockRoot(
             context = context,
             routines = routines,
             isSessionActive = coarseSession.isRunning,
-            strictModeEnabled = prefs.strictModeEnabled,
+            strictModeEnabled = prefs.strictModeEnabled || coarseSession.strictLocked,
         )
     }
 
@@ -368,7 +370,12 @@ fun FocusLockRoot(
                                 container.preferencesStore.update { it.copy(onboardingCompleted = true) }
                                 currentTab = MainTab.HOME
                                 if (startNow) {
-                                    scope.launch { container.sessionCoordinator.startSession(prefs.focusGoal.suggestedMinutes) }
+                                    scope.launch {
+                                        val res = container.sessionCoordinator.startSession(prefs.focusGoal.suggestedMinutes)
+                                        if (res is SessionResult.Error) {
+                                            snackbarHostState.showSnackbar(res.message)
+                                        }
+                                    }
                                 }
                             },
                         )
@@ -508,7 +515,7 @@ fun FocusLockRoot(
                                             val tabLabel = tab.localizedLabel(strings)
                                             val isSelected = tab == currentTab
                                             val iconScale by animateFloatAsState(
-                                                targetValue = if (motionEnabled && isSelected) 1.12f else 1f,
+                                                targetValue = if (motionEnabled && isSelected) 1.06f else 1f,
                                                 animationSpec = FocusMotion.SpringSnappy,
                                                 label = "navIconScale",
                                             )
@@ -577,6 +584,9 @@ fun FocusLockRoot(
                                                 if (res is SessionResult.Error) {
                                                     snackbarHostState.showSnackbar(res.message)
                                                 } else {
+                                                    if (PomodoroManager.state.value.phase == PomodoroPhase.BREAK) {
+                                                        PomodoroManager.cancel(context)
+                                                    }
                                                     homeIntention = ""
                                                     homePendingStrict = false
                                                 }
@@ -730,11 +740,12 @@ fun FocusLockRoot(
                                         lockState = lockState,
                                         resumeRefreshTick = resumeTick,
                                         onUpdatePrefs = { transform ->
+                                            val liveRecordStrict = container.sessionCoordinator.state.value.record?.strictLocked == true
                                             val liveLock = CommitmentGuard.evaluate(
                                                 context = context,
                                                 routines = container.routineRepository.routines.value,
                                                 isSessionActive = container.sessionCoordinator.isSessionActive(),
-                                                strictModeEnabled = container.preferencesStore.current().strictModeEnabled,
+                                                strictModeEnabled = container.preferencesStore.current().strictModeEnabled || liveRecordStrict,
                                             )
                                             container.preferencesStore.update { cur ->
                                                 val proposed = transform(cur)

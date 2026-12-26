@@ -62,6 +62,7 @@ import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.model.Routine
@@ -177,18 +178,10 @@ fun RoutineEditorScreen(
                     },
                     onBack = handleBack,
                     trailing = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        HelpIconButton(
+                            onClick = { tour?.openHelpMenu(TourId.ROUTINE_EDITOR) },
                             modifier = Modifier.padding(end = 8.dp),
-                        ) {
-                            StatusPill(
-                                label = scheduleSummary,
-                                tint = FocusTheme.palette.accent,
-                                background = FocusTheme.palette.accentSoft,
-                            )
-                            HelpIconButton(onClick = { tour?.openHelpMenu(TourId.ROUTINE_EDITOR) })
-                        }
+                        )
                     },
                 )
             }
@@ -259,11 +252,22 @@ fun RoutineEditorScreen(
                     .tourTarget(tour, "routine_schedule_card"),
             ) {
                 Column(modifier = Modifier.padding(FocusSpacing.lg)) {
-                    Text(
-                        text = rt.startTime,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FocusTheme.palette.textMuted,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = rt.startTime,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FocusTheme.palette.textMuted,
+                        )
+                        StatusPill(
+                            label = scheduleSummary,
+                            tint = FocusTheme.palette.accent,
+                            background = FocusTheme.palette.accentSoft,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -556,6 +560,24 @@ fun RoutineEditorScreen(
                 }
             }
 
+            if (draft.blockingMode == BlockingMode.BLOCKLIST && draft.allowedPackages.isEmpty()) {
+                FocusCard(
+                    padding = 12.dp,
+                    containerColor = FocusTheme.palette.warningSoft,
+                    strokeColor = FocusTheme.palette.warning.copy(alpha = 0.4f),
+                ) {
+                    Text(
+                        text = if (strings.isBangla) {
+                            "এই রুটিনটি Blocklist মোডে আছে এবং আলাদা কোনো অ্যাপ বাছাই করা হয়নি—ডিফল্ট ব্লকলিস্ট খালি থাকলে কোনো অ্যাপ ব্লক হবে না।"
+                        } else {
+                            "This routine uses Blocklist with no custom apps selected — if your default Blocklist is empty, nothing will be blocked."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                }
+            }
+
             if (overlaps.isNotEmpty()) {
                 FocusCard(
                     padding = 14.dp,
@@ -688,15 +710,31 @@ fun RoutineEditorScreen(
                 )
             },
             text = {
-                Text(
-                    text = if (isLocked) {
-                        String.format(rt.extendLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
-                    } else {
-                        String.format(rt.newLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FocusTheme.palette.textSecondary,
-                )
+                val hasBlocking = PermissionManager.isAccessibilityEnabledInSettings(context) ||
+                    PermissionManager.isUsageAccessGranted(context)
+                val exactOk = PermissionManager.isExactAlarmGranted(context)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isLocked) {
+                            String.format(rt.extendLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
+                        } else {
+                            String.format(rt.newLockBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                    if (!hasBlocking || !exactOk) {
+                        val note = buildList {
+                            if (!hasBlocking) add(if (strings.isBangla) "অ্যাক্সেসিবিলিটি/ইউজেস অ্যাক্সেস বন্ধ" else "Blocking permission is OFF")
+                            if (!exactOk) add(if (strings.isBangla) "নির্ভুল অ্যালার্ম বন্ধ (দেরিতে শুরু হতে পারে)" else "Exact alarms OFF (may start late)")
+                        }.joinToString(" • ")
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.warning,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

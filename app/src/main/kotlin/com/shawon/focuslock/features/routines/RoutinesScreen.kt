@@ -290,7 +290,7 @@ private fun RoutineCard(
     }
     FocusCard(
         padding = FocusSpacing.lg,
-        hero = routine.enabled,
+        hero = isLocked,
         accentEdgeColor = edgeColor,
         strokeColor = if (isLocked) FocusTheme.palette.accent.copy(alpha = 0.45f) else FocusTheme.palette.surfaceStroke.copy(alpha = 0.75f),
         onClick = onEdit,

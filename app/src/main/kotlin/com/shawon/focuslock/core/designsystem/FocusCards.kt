@@ -50,7 +50,7 @@ fun FocusCard(
     onClick: (() -> Unit)? = null,
     padding: Dp = FocusSpacing.lg,
     containerColor: Color = FocusTheme.palette.surface,
-    strokeColor: Color? = FocusTheme.palette.surfaceStroke.copy(alpha = 0.78f),
+    strokeColor: Color? = FocusTheme.palette.surfaceStroke.copy(alpha = if (FocusTheme.palette.isDark) 0.78f else 0.52f),
     cornerRadius: Dp = FocusRadius.card,
     hero: Boolean = false,
     accentEdgeColor: Color? = null,
@@ -69,7 +69,7 @@ fun FocusCard(
     val bgBrush = if (hero && containerColor == FocusTheme.palette.surface) {
         Brush.verticalGradient(
             colors = listOf(
-                FocusTheme.palette.surfaceElevated.copy(alpha = if (FocusTheme.palette.isDark) 0.92f else 0.72f),
+                FocusTheme.palette.surfaceElevated.copy(alpha = if (FocusTheme.palette.isDark) 0.85f else 0.42f),
                 FocusTheme.palette.surface,
             ),
         )
@@ -88,7 +88,7 @@ fun FocusCard(
     mod = if (bgBrush != null) mod.background(bgBrush) else mod.background(containerColor)
 
     val effectiveStroke = if (hero && strokeColor != null) {
-        FocusTheme.palette.accent.copy(alpha = 0.22f)
+        FocusTheme.palette.accent.copy(alpha = if (FocusTheme.palette.isDark) 0.19f else 0.16f)
     } else {
         strokeColor
     }

@@ -154,7 +154,9 @@ fun ActiveSessionScreen(
                     background = topPillBg,
                     icon = topPillIcon,
                     onClick = onOpenProtectionHealth,
-                    modifier = Modifier.tourTarget(tour, "session_status_pill"),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .tourTarget(tour, "session_status_pill"),
                 )
                 if (flashlightAvailable) {
                     FocusIconButton(
@@ -432,7 +434,7 @@ private fun SessionCountdownLeaf(
             else -> FocusTheme.palette.accent
         }
         Box(contentAlignment = Alignment.Center) {
-        FocusAmbientHalo(active = true, color = haloColor, size = 316.dp)
+        FocusAmbientHalo(active = true, color = haloColor, size = 316.dp, pulse = true)
         FocusProgressRing(
             progress = snapshot.progress,
             size = 276.dp,

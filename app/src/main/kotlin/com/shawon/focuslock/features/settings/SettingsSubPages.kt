@@ -1,6 +1,7 @@
 package com.shawon.focuslock.features.settings
 
 import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import com.shawon.focuslock.core.designsystem.FocusSpacing
 import com.shawon.focuslock.core.designsystem.FocusTheme
 import com.shawon.focuslock.core.designsystem.PrimaryActionButton
 import com.shawon.focuslock.core.designsystem.SecondaryActionButton
+import com.shawon.focuslock.core.designsystem.SectionHeader
 import com.shawon.focuslock.core.designsystem.StatusPill
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.SettingInfoIconButton
@@ -50,6 +52,8 @@ import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.permissions.OemGuidance
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.permissions.RestrictedGuideTarget
+import com.shawon.focuslock.core.permissions.RestrictedPermissionGuideSheet
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.core.update.AppUpdater
 import com.shawon.focuslock.domain.model.ProtectionHealth
@@ -78,6 +82,7 @@ fun ProtectionSettingsPage(
 ) {
     val tour = LocalTourController.current
     val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     val st = strings.settings
     val c = strings.common
     LaunchedEffect(Unit) {
@@ -88,6 +93,9 @@ fun ProtectionSettingsPage(
     var pendingLockMinutes by remember { mutableStateOf<Int?>(null) }
     var showDeviceAdminDialog by remember { mutableStateOf(false) }
     var adminPromptNotice by remember { mutableStateOf<String?>(null) }
+    var guideTarget by remember { mutableStateOf<RestrictedGuideTarget?>(null) }
+    var showDeactivateAdminConfirm by remember { mutableStateOf(false) }
+    val accInSettings = remember(health) { PermissionManager.isAccessibilityEnabledInSettings(context) }
 
     val uninstallLocked = lockUntilMs > nowTick
     val lockRemainingMs = (lockUntilMs - nowTick).coerceAtLeast(0L)
@@ -232,7 +240,13 @@ fun ProtectionSettingsPage(
                 active = health.accessibilityEnabled,
                 onInfoClick = { tour?.showExplanation("perm_accessibility") },
             ) {
-                PermissionManager.openAccessibilitySettings(context)
+                if (!health.accessibilityEnabled &&
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || accInSettings)
+                ) {
+                    guideTarget = RestrictedGuideTarget.ACCESSIBILITY
+                } else {
+                    PermissionManager.openAccessibilitySettings(context)
+                }
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             SettingsStatusRow(
@@ -300,9 +314,7 @@ fun ProtectionSettingsPage(
                     onInfoClick = { tour?.showExplanation("perm_device_admin") },
                 ) {
                     if (adminActive) {
-                        DeviceAdminHelper.deactivate(context)
-                        onAdminDeactivated()
-                        onRefreshHealth()
+                        showDeactivateAdminConfirm = true
                     } else {
                         adminPromptNotice = null
                         showDeviceAdminDialog = true
@@ -370,6 +382,15 @@ fun ProtectionSettingsPage(
                             }
                         },
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        SecondaryActionButton(
+                            text = if (isBn) "সাইডলোড গাইড দেখুন" else "Restricted settings guide",
+                            onClick = {
+                                showDeviceAdminDialog = false
+                                guideTarget = RestrictedGuideTarget.DEVICE_ADMIN
+                            },
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -402,15 +423,32 @@ fun ProtectionSettingsPage(
                 )
             },
             text = {
-                Text(
-                    text = if (uninstallLocked) {
-                        String.format(st.extendUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
-                    } else {
-                        String.format(st.enableUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FocusTheme.palette.textSecondary,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (uninstallLocked) {
+                            String.format(st.extendUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
+                        } else {
+                            String.format(st.enableUninstallBodyFmt, TimeUtils.formatDurationMinutes(confirmMinutes, strings.time))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FocusTheme.palette.textSecondary,
+                    )
+                    if (!health.accessibilityEnabled || !adminActive) {
+                        val missing = buildList {
+                            if (!health.accessibilityEnabled) add(if (isBn) "অ্যাক্সেসিবিলিটি" else "Accessibility")
+                            if (!adminActive) add(if (isBn) "ডিভাইস অ্যাডমিন" else "Device Admin")
+                        }.joinToString(" & ")
+                        Text(
+                            text = if (isBn) {
+                                "সতর্কতা: $missing বন্ধ আছে। এগুলো চালু না করা পর্যন্ত স্ক্রিন অটো-লক ও আনইনস্টল শিল্ড কাজ করবে না।"
+                            } else {
+                                "Warning: $missing is OFF. Screen auto-lock and uninstall protection won't work until enabled."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FocusTheme.palette.warning,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -428,19 +466,90 @@ fun ProtectionSettingsPage(
             },
         )
     }
+
+    if (showDeactivateAdminConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeactivateAdminConfirm = false },
+            shape = RoundedCornerShape(FocusRadius.modal),
+            containerColor = FocusTheme.palette.surface,
+            title = {
+                Text(
+                    text = if (isBn) "ডিভাইস অ্যাডমিন বন্ধ করবেন?" else "Deactivate Device Admin?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = FocusTheme.palette.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = if (isBn) {
+                        "এটি বন্ধ করলে সরাসরি আনইনস্টল প্রতিরোধ ও ট্যাম্পারে স্ক্রিন অটো-লক কাজ করবে না।"
+                    } else {
+                        "Turning this off disables one-tap uninstall blocking and screen auto-lock on tamper screens."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeactivateAdminConfirm = false
+                    DeviceAdminHelper.deactivate(context)
+                    onAdminDeactivated()
+                    onRefreshHealth()
+                }) {
+                    Text(if (isBn) "বন্ধ করুন" else "Deactivate", color = FocusTheme.palette.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeactivateAdminConfirm = false }) {
+                    Text(c.cancel, color = FocusTheme.palette.textSecondary)
+                }
+            },
+        )
+    }
+
+    guideTarget?.let { target ->
+        RestrictedPermissionGuideSheet(
+            target = target,
+            isDisconnected = target == RestrictedGuideTarget.ACCESSIBILITY && accInSettings && !health.accessibilityEnabled,
+            onOpenTargetSettings = {
+                when (target) {
+                    RestrictedGuideTarget.ACCESSIBILITY -> PermissionManager.openAccessibilitySettings(context)
+                    RestrictedGuideTarget.OVERLAY -> PermissionManager.openOverlaySettings(context)
+                    RestrictedGuideTarget.DEVICE_ADMIN -> PermissionManager.openSecuritySettings(context)
+                }
+            },
+            onDismiss = { guideTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun PrereqHintText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = FocusTheme.palette.warning,
+        modifier = Modifier.padding(start = FocusSpacing.lg, end = FocusSpacing.lg, bottom = 8.dp),
+    )
 }
 
 @Composable
 fun StrictModeSettingsPage(
     prefs: UserPreferences,
     lockState: CommitmentLockState = CommitmentLockState(),
+    health: ProtectionHealth? = null,
     onUpdatePrefs: ((UserPreferences) -> UserPreferences) -> Unit,
     onStealthModeChanged: () -> Unit,
 ) {
     val tour = LocalTourController.current
     val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     val st = strings.settings
     val strictLocked = lockState.isStrictModeLocked
+    val accOn = health?.accessibilityEnabled ?: true
+    val usageOn = health?.usageAccessGranted ?: true
+    val adminOn = health?.deviceAdminActive ?: true
 
     Column(verticalArrangement = Arrangement.spacedBy(FocusSpacing.md)) {
         if (strictLocked) {
@@ -494,6 +603,11 @@ fun StrictModeSettingsPage(
                         onUpdatePrefs { it.copy(blockSettingsInStrictMode = checked) }
                     }
                 }
+                if (prefs.blockSettingsInStrictMode && !accOn) {
+                    PrereqHintText(
+                        if (isBn) "কাজ করার জন্য Accessibility চালু করুন।" else "Requires Accessibility to be ON.",
+                    )
+                }
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
             Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "strict_row_shade_and_power")) {
@@ -507,6 +621,12 @@ fun StrictModeSettingsPage(
                         onUpdatePrefs { it.copy(notificationShadeGuardInStrictMode = checked) }
                     }
                 }
+                if (prefs.notificationShadeGuardInStrictMode && (!accOn || !prefs.strictModeEnabled)) {
+                    PrereqHintText(
+                        if (isBn) "প্রয়োজন: Accessibility ও জরুরি প্রস্থান লক (বা পার-সেশন কঠোর লক)।"
+                        else "Requires Accessibility & Lock emergency exit (or per-session Strict).",
+                    )
+                }
                 FocusDivider(horizontalPadding = FocusSpacing.lg)
                 SettingsToggleRow(
                     label = st.strictPowerBack,
@@ -518,6 +638,12 @@ fun StrictModeSettingsPage(
                         onUpdatePrefs { it.copy(powerMenuGuardInStrictMode = checked) }
                     }
                 }
+                if (prefs.powerMenuGuardInStrictMode && (!accOn || !prefs.strictModeEnabled)) {
+                    PrereqHintText(
+                        if (isBn) "প্রয়োজন: Accessibility ও জরুরি প্রস্থান লক (বা পার-সেশন কঠোর লক)।"
+                        else "Requires Accessibility & Lock emergency exit (or per-session Strict).",
+                    )
+                }
                 FocusDivider(horizontalPadding = FocusSpacing.lg)
                 SettingsToggleRow(
                     label = st.strictPowerLock,
@@ -528,6 +654,12 @@ fun StrictModeSettingsPage(
                     if (!strictLocked || checked) {
                         onUpdatePrefs { it.copy(lockScreenOnTamperInStrictMode = checked) }
                     }
+                }
+                if (prefs.lockScreenOnTamperInStrictMode && (!adminOn || !prefs.powerMenuGuardInStrictMode || !accOn)) {
+                    PrereqHintText(
+                        if (isBn) "প্রয়োজন: Device Admin, Accessibility ও পাওয়ার-মেনু ব্যাক গার্ড।"
+                        else "Requires Device Admin, Accessibility & Power-menu back guard.",
+                    )
                 }
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
@@ -553,6 +685,18 @@ fun StrictModeSettingsPage(
                     if (!strictLocked || checked) {
                         onUpdatePrefs { it.copy(usageFallbackEnabled = checked) }
                     }
+                }
+                if (prefs.usageFallbackEnabled && (prefs.stealthModeNoFgs || !usageOn)) {
+                    PrereqHintText(
+                        when {
+                            prefs.stealthModeNoFgs ->
+                                if (isBn) "নিষ্ক্রিয়: কেবল অ্যাক্সেসিবিলিটি মোড চালু থাকলে ইউজেস ব্যাকআপ চলে না।"
+                                else "Inactive while Accessibility-only mode is ON."
+                            else ->
+                                if (isBn) "কাজ করার জন্য Usage Access অনুমতি চালু করুন।"
+                                else "Requires Usage Access permission to be ON."
+                        },
+                    )
                 }
             }
             FocusDivider(horizontalPadding = FocusSpacing.lg)
@@ -879,6 +1023,9 @@ fun PrivacyDataSettingsPage(
             style = MaterialTheme.typography.bodyMedium,
             color = FocusTheme.palette.textSecondary,
         )
+        SectionHeader(
+            title = if (FocusTheme.strings.isBangla) "ব্যাকআপ ও সেটআপ" else "BACKUP & SETUP",
+        )
         FocusCard(
             padding = 0.dp,
             modifier = Modifier.tourTarget(tour, "privacy_backup_card"),
@@ -1028,6 +1175,16 @@ fun AboutSettingsPage(
                 text = st.aboutOfflineLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = FocusTheme.palette.textMuted,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (strings.isBangla) {
+                    "আপডেট শুধু অফিসিয়াল GitHub Releases থেকে নিন। রিইনস্টলের আগে Privacy & Data থেকে JSON ব্যাকআপ রেখে নিন।"
+                } else {
+                    "Update only from official GitHub Releases. Save a JSON backup in Privacy & Data before reinstalling."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = FocusTheme.palette.textSecondary,
             )
         }
 

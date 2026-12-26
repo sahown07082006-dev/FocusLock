@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -124,34 +125,41 @@ fun InsightsHistoryBarChart(
     Column(modifier = modifier.fillMaxWidth()) {
         val selectedItem = selectedIndex?.let { history.getOrNull(it) }
         Box(modifier = Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = selectedItem != null,
-            enter = fadeIn(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
-            exit = fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
-        ) {
-            selectedItem?.let { day ->
-                val niceDate = friendlyDayLabel(day.dayKey, strings.isBangla)
-                val summaryText = if (day.totalFocusedMs > 0L) {
-                    val status = if (day.goalMet) ins.goalMet else "${day.completedSessions} ${ins.doneCountSuffix}"
-                    "$niceDate • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs, strings.time)} • $status"
-                } else {
-                    "$niceDate • 0${strings.time.unitMin}"
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    StatusPill(
-                        label = summaryText,
-                        tint = if (day.goalMet) FocusTheme.palette.success else FocusTheme.palette.accent,
-                        background = if (day.goalMet) FocusTheme.palette.successSoft else FocusTheme.palette.accentSoft,
-                    )
+            if (selectedItem == null && hasAnyData) {
+                Text(
+                    text = if (strings.isBangla) "বিস্তারিত দেখতে যেকোনো বারে ট্যাপ করুন" else "Tap a bar to inspect",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FocusTheme.palette.textMuted,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedItem != null,
+                enter = fadeIn(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
+                exit = fadeOut(tween(FocusMotion.duration(FocusMotion.FAST_MS, animate))),
+            ) {
+                selectedItem?.let { day ->
+                    val niceDate = friendlyDayLabel(day.dayKey, strings.isBangla)
+                    val summaryText = if (day.totalFocusedMs > 0L) {
+                        val status = if (day.goalMet) ins.goalMet else "${day.completedSessions} ${ins.doneCountSuffix}"
+                        "$niceDate • ${TimeUtils.formatDurationMillisShort(day.totalFocusedMs, strings.time)} • $status"
+                    } else {
+                        "$niceDate • 0${strings.time.unitMin}"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        StatusPill(
+                            label = summaryText,
+                            tint = if (day.goalMet) FocusTheme.palette.success else FocusTheme.palette.accent,
+                            background = if (day.goalMet) FocusTheme.palette.successSoft else FocusTheme.palette.accentSoft,
+                        )
+                    }
                 }
             }
-        }
-
         }
         Box(
             modifier = Modifier
@@ -316,7 +324,6 @@ fun InsightsTowerVisual(
         } else {
             for (level in visibleFloors downTo 1) {
                 val actualFloorNumber = (floors - visibleFloors) + level
-                val recentIndex = floors - actualFloorNumber
                 val isSelected = selectedLevel == actualFloorNumber
                 val widthFraction = (0.36f + ((visibleFloors - level) * 0.05f)).coerceAtMost(0.88f)
                 val isTop = level == visibleFloors
@@ -356,9 +363,29 @@ fun InsightsTowerVisual(
                             color = FocusTheme.palette.onAccent,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
+                    } else if (!isTop && !isSelected) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            repeat(3) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 6.dp, height = 3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(FocusTheme.palette.accent.copy(alpha = 0.34f)),
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(FocusRadius.pill))
+                    .background(FocusTheme.palette.surfaceStroke),
+            )
 
             selectedLevel?.let { floorNum ->
                 val recentIndex = floors - floorNum

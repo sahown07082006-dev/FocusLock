@@ -1,11 +1,11 @@
 package com.shawon.focuslock.features.home
 
+import android.os.Build
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,9 @@ import com.shawon.focuslock.core.guidance.AutoStartTourEffect
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.guidance.tourTarget
+import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.permissions.RestrictedGuideTarget
+import com.shawon.focuslock.core.permissions.RestrictedPermissionGuideSheet
 import com.shawon.focuslock.core.time.TimeUtils
 import com.shawon.focuslock.core.update.ReleaseUpdateInfo
 import com.shawon.focuslock.data.cache.InstalledAppsRepository
@@ -85,6 +89,7 @@ import com.shawon.focuslock.domain.model.ProtectionHealth
 import com.shawon.focuslock.domain.model.ProtectionStatus
 import com.shawon.focuslock.features.home.components.AnalogTickRuler
 import com.shawon.focuslock.features.home.components.CustomDurationDialog
+import com.shawon.focuslock.features.home.components.EmptyBlocklistWarningDialog
 import com.shawon.focuslock.features.home.components.LongSessionConfirmDialog
 import com.shawon.focuslock.features.home.components.HomeTemplatesRow
 import com.shawon.focuslock.features.home.components.IntentionAndStrictRow
@@ -139,6 +144,7 @@ fun HomeScreen(
     onCancelPomodoro: () -> Unit = {},
     onOpenProtectionHealth: () -> Unit,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val animationsEnabled = FocusTheme.animationsEnabled
@@ -163,6 +169,9 @@ fun HomeScreen(
     var showCustomDialog by remember { mutableStateOf(false) }
     var showLongSessionConfirm by remember { mutableStateOf(false) }
     var showProtectionWarning by remember { mutableStateOf(false) }
+    var showEmptyBlocklistWarning by remember { mutableStateOf(false) }
+    var showAccGuideSheet by remember { mutableStateOf(false) }
+    var pendingPomodoro by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     var customInput by remember { mutableStateOf(selectedMinutes.toString()) }
     var showIntentionDialog by remember { mutableStateOf(false) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
@@ -224,11 +233,29 @@ fun HomeScreen(
         }
     }
 
+    fun proceedStartOrPomodoro(skipBlocklistCheck: Boolean = false) {
+        if (!skipBlocklistCheck && blockingMode == BlockingMode.BLOCKLIST && allowedCount == 0) {
+            showEmptyBlocklistWarning = true
+            return
+        }
+        if (protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED) {
+            showProtectionWarning = true
+            return
+        }
+        val pomo = pendingPomodoro
+        if (pomo != null) {
+            pendingPomodoro = null
+            onStartPomodoro(pomo.first, pomo.second, pomo.third)
+        } else {
+            launchWithPulse(selectedMinutes)
+        }
+    }
+
     fun triggerStart() {
+        pendingPomodoro = null
         when {
             selectedMinutes > 120 -> showLongSessionConfirm = true
-            protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED -> showProtectionWarning = true
-            else -> launchWithPulse(selectedMinutes)
+            else -> proceedStartOrPomodoro()
         }
     }
 
@@ -406,11 +433,11 @@ fun HomeScreen(
 
         // Hero watch dial
         Box(contentAlignment = Alignment.Center) {
-            FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 244.dp)
+            FocusAmbientHalo(active = true, color = FocusTheme.palette.accent, size = 260.dp)
             FocusProgressRing(
                 progress = ringPreviewProgress,
-                size = 216.dp,
-                strokeWidth = 9.dp,
+                size = 232.dp,
+                strokeWidth = 9.5.dp,
                 indicatorColor = FocusTheme.palette.accent,
                 showThumb = selectedMinutes <= 120,
                 modifier = Modifier
@@ -456,9 +483,8 @@ fun HomeScreen(
                     AnimatedContent(
                         targetState = timerPreviewText,
                         transitionSpec = {
-                            val ms = FocusMotion.duration(FocusMotion.FAST_MS, animationsEnabled)
-                            (fadeIn(tween(ms)) + slideInVertically(tween(ms)) { it / 5 }) togetherWith
-                                (fadeOut(tween(ms)) + slideOutVertically(tween(ms)) { -it / 5 })
+                            val ms = FocusMotion.duration(90, animationsEnabled)
+                            fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))
                         },
                         label = "dialDigitMorph",
                     ) { readout ->
@@ -528,7 +554,7 @@ fun HomeScreen(
                 DurationPresetChip(
                     value = h.custom,
                     selected = selectedMinutes !in presets,
-                    modifier = Modifier.weight(1.18f),
+                    modifier = Modifier.weight(1.28f),
                     onClick = {
                         customInput = selectedMinutes.toString()
                         showCustomDialog = true
@@ -723,43 +749,6 @@ fun HomeScreen(
             }
         }
 
-        if (!protectionHealth.status.isFullyProtected) {
-            Spacer(Modifier.height(FocusSpacing.sm))
-            FocusCard(
-                padding = 12.dp,
-                containerColor = pillBg,
-                strokeColor = pillTint.copy(alpha = 0.35f),
-                onClick = onOpenProtectionHealth,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(pillTint),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = protectionHealth.headline,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = FocusTheme.palette.textPrimary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(
-                        imageVector = AppIcons.ChevronRight,
-                        contentDescription = h.openProtectionCd,
-                        tint = FocusTheme.palette.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
         Spacer(Modifier.height(FocusSpacing.lg))
     }
 
@@ -781,11 +770,7 @@ fun HomeScreen(
             selectedMinutes = selectedMinutes,
             onConfirm = {
                 showLongSessionConfirm = false
-                if (protectionHealth.status == ProtectionStatus.ACCESSIBILITY_DISABLED) {
-                    showProtectionWarning = true
-                } else {
-                    launchWithPulse(selectedMinutes)
-                }
+                proceedStartOrPomodoro()
             },
             onDismiss = { showLongSessionConfirm = false },
         )
@@ -819,9 +804,28 @@ fun HomeScreen(
         PomodoroSetupDialog(
             onStart = { f, b, c ->
                 showPomodoroDialog = false
-                onStartPomodoro(f, b, c)
+                pendingPomodoro = Triple(f, b, c)
+                proceedStartOrPomodoro()
             },
             onDismiss = { showPomodoroDialog = false },
+        )
+    }
+
+    if (showEmptyBlocklistWarning) {
+        EmptyBlocklistWarningDialog(
+            onChooseApps = {
+                showEmptyBlocklistWarning = false
+                pendingPomodoro = null
+                onEditEssentials()
+            },
+            onStartAnyway = {
+                showEmptyBlocklistWarning = false
+                proceedStartOrPomodoro(skipBlocklistCheck = true)
+            },
+            onDismiss = {
+                showEmptyBlocklistWarning = false
+                pendingPomodoro = null
+            },
         )
     }
 
@@ -829,13 +833,39 @@ fun HomeScreen(
         ProtectionDisabledWarningDialog(
             onEnableProtection = {
                 showProtectionWarning = false
-                onOpenProtectionHealth()
+                pendingPomodoro = null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    showAccGuideSheet = true
+                } else {
+                    onOpenProtectionHealth()
+                }
             },
             onStartTimerOnly = {
                 showProtectionWarning = false
-                launchWithPulse(selectedMinutes)
+                val pomo = pendingPomodoro
+                pendingPomodoro = null
+                if (pomo != null) {
+                    onStartPomodoro(pomo.first, pomo.second, pomo.third)
+                } else {
+                    launchWithPulse(selectedMinutes)
+                }
             },
-            onDismiss = { showProtectionWarning = false },
+            onDismiss = {
+                showProtectionWarning = false
+                pendingPomodoro = null
+            },
+        )
+    }
+
+    if (showAccGuideSheet) {
+        val accInSettings = remember(protectionHealth) {
+            PermissionManager.isAccessibilityEnabledInSettings(context)
+        }
+        RestrictedPermissionGuideSheet(
+            target = RestrictedGuideTarget.ACCESSIBILITY,
+            isDisconnected = accInSettings && !protectionHealth.accessibilityEnabled,
+            onOpenTargetSettings = { PermissionManager.openAccessibilitySettings(context) },
+            onDismiss = { showAccGuideSheet = false },
         )
     }
 }
@@ -870,7 +900,7 @@ private fun DurationPresetChip(
             .background(bg)
             .border(BorderStroke(1.dp, stroke), RoundedCornerShape(FocusRadius.md))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -878,6 +908,7 @@ private fun DurationPresetChip(
             style = MaterialTheme.typography.labelLarge,
             color = textColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

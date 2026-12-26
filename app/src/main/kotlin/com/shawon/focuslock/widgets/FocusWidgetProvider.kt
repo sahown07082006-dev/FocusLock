@@ -10,7 +10,9 @@ import android.widget.RemoteViews
 import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.MainActivity
 import com.shawon.focuslock.R
+import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.BlockingMode
 import com.shawon.focuslock.domain.usecase.StatsCalculator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +35,19 @@ class FocusWidgetProvider : AppWidgetProvider() {
                     try {
                         app.container.sessionCoordinator.awaitInitialRecovery()
                         if (!app.container.sessionCoordinator.isSessionActive()) {
-                            val mins = app.container.preferencesStore.current().defaultDurationMinutes.coerceIn(5, 720)
-                            app.container.sessionCoordinator.startSession(mins)
+                            val prefs = app.container.preferencesStore.current()
+                            val hasBlocking = PermissionManager.isAccessibilityEnabledInSettings(context) ||
+                                PermissionManager.isUsageAccessGranted(context)
+                            val emptyBlocklist = prefs.blockingMode == BlockingMode.BLOCKLIST && prefs.blockedPackages.isEmpty()
+                            if (!hasBlocking || emptyBlocklist || app.container.sessionCoordinator.state.value.needsRecovery) {
+                                val open = Intent(context, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
+                                context.startActivity(open)
+                            } else {
+                                val mins = prefs.defaultDurationMinutes.coerceIn(5, 720)
+                                app.container.sessionCoordinator.startSession(mins)
+                            }
                         }
                         requestRefresh(context)
                     } finally {

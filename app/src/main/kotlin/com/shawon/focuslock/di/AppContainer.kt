@@ -98,7 +98,8 @@ class AppContainer(context: Context) {
             },
             isSettingsBlockedInStrictMode = {
                 val p = preferencesStore.current()
-                p.strictModeEnabled && p.blockSettingsInStrictMode
+                val recStrict = sessionCoordinator.state.value.record?.strictLocked == true
+                (p.strictModeEnabled || recStrict) && p.blockSettingsInStrictMode
             },
             stringsProvider = { AppStringsProvider.get(appContext, preferencesStore.current().language) },
         )

@@ -7,7 +7,9 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.shawon.focuslock.FocusLockApp
 import com.shawon.focuslock.MainActivity
+import com.shawon.focuslock.core.permissions.PermissionManager
 import com.shawon.focuslock.core.time.TimeUtils
+import com.shawon.focuslock.domain.model.BlockingMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +33,15 @@ class FocusTileService : TileService() {
                 openMainApp()
                 return@unlockAndRun
             }
-            val durationMin = container.preferencesStore.current().defaultDurationMinutes.coerceIn(5, 720)
+            val prefs = container.preferencesStore.current()
+            val hasBlocking = PermissionManager.isAccessibilityEnabledInSettings(this) ||
+                PermissionManager.isUsageAccessGranted(this)
+            val emptyBlocklist = prefs.blockingMode == BlockingMode.BLOCKLIST && prefs.blockedPackages.isEmpty()
+            if (!hasBlocking || emptyBlocklist || container.sessionCoordinator.state.value.needsRecovery) {
+                openMainApp()
+                return@unlockAndRun
+            }
+            val durationMin = prefs.defaultDurationMinutes.coerceIn(5, 720)
             scope.launch {
                 container.sessionCoordinator.startSession(durationMin)
                 refreshTile()

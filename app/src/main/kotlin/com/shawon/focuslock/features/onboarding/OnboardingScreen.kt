@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import com.shawon.focuslock.core.guidance.HelpIconButton
 import com.shawon.focuslock.core.guidance.LocalTourController
 import com.shawon.focuslock.core.guidance.TourId
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.permissions.RestrictedGuideTarget
+import com.shawon.focuslock.core.permissions.RestrictedPermissionGuideSheet
 import com.shawon.focuslock.domain.model.AppLanguage
 import com.shawon.focuslock.domain.model.FocusGoal
 import com.shawon.focuslock.domain.model.ProtectionHealth
@@ -73,6 +76,7 @@ fun OnboardingScreen(
     val c = strings.common
     var page by rememberSaveable { mutableIntStateOf(0) }
     var notifPromptCount by rememberSaveable { mutableIntStateOf(0) }
+    var showStep4Guide by remember { mutableStateOf(false) }
     val totalPages = 6
 
     LaunchedEffect(resumeRefreshTick) {
@@ -156,22 +160,70 @@ fun OnboardingScreen(
                         .padding(horizontal = FocusSpacing.screenHorizontal, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val hasBlockingPerm = protectionHealth.accessibilityEnabled || protectionHealth.usageAccessGranted
                     when (page) {
                         0 -> PrimaryActionButton(text = ob.getStarted, onClick = { page = 1 })
                         totalPages - 1 -> {
-                            PrimaryActionButton(
-                                text = ob.startFirstSession,
-                                icon = AppIcons.Play,
-                                onClick = { onComplete(true) },
-                            )
+                            if (hasBlockingPerm) {
+                                PrimaryActionButton(
+                                    text = ob.startFirstSession,
+                                    icon = AppIcons.Play,
+                                    onClick = { onComplete(true) },
+                                )
+                            } else {
+                                PrimaryActionButton(
+                                    text = if (strings.isBangla) "সুরক্ষা চালু করুন" else "Enable protection",
+                                    icon = AppIcons.ShieldCheck,
+                                    onClick = { page = 4 },
+                                )
+                            }
                             SecondaryActionButton(
                                 text = ob.exploreApp,
                                 onClick = { onComplete(false) },
                             )
                         }
+                        4 -> {
+                            if (hasBlockingPerm) {
+                                PrimaryActionButton(
+                                    text = ob.continueBtn,
+                                    onClick = { page += 1 },
+                                )
+                                SecondaryActionButton(
+                                    text = c.back,
+                                    onClick = { page -= 1 },
+                                )
+                            } else {
+                                PrimaryActionButton(
+                                    text = ob.permAccAction,
+                                    icon = AppIcons.ShieldCheck,
+                                    onClick = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            showStep4Guide = true
+                                        } else {
+                                            PermissionManager.openAccessibilitySettings(context)
+                                        }
+                                    },
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SecondaryActionButton(
+                                        text = c.back,
+                                        onClick = { page -= 1 },
+                                        modifier = Modifier.weight(0.75f),
+                                    )
+                                    SecondaryActionButton(
+                                        text = if (strings.isBangla) "ব্লক ছাড়া এগোন" else "Skip for now",
+                                        onClick = { page += 1 },
+                                        modifier = Modifier.weight(1.25f),
+                                    )
+                                }
+                            }
+                        }
                         else -> {
                             PrimaryActionButton(
-                                text = if (page == 4) ob.continueBtn else c.next,
+                                text = c.next,
                                 onClick = { page += 1 },
                             )
                             SecondaryActionButton(
@@ -220,5 +272,17 @@ fun OnboardingScreen(
                 )
             }
         }
+    }
+
+    if (showStep4Guide) {
+        val accInSettings = remember(protectionHealth) {
+            PermissionManager.isAccessibilityEnabledInSettings(context)
+        }
+        RestrictedPermissionGuideSheet(
+            target = RestrictedGuideTarget.ACCESSIBILITY,
+            isDisconnected = accInSettings && !protectionHealth.accessibilityEnabled,
+            onOpenTargetSettings = { PermissionManager.openAccessibilitySettings(context) },
+            onDismiss = { showStep4Guide = false },
+        )
     }
 }

@@ -40,6 +40,8 @@ import com.shawon.focuslock.core.guidance.SettingInfoIconButton
 import com.shawon.focuslock.core.guidance.tourTarget
 import com.shawon.focuslock.core.permissions.OemGuidanceProvider
 import com.shawon.focuslock.core.permissions.PermissionManager
+import com.shawon.focuslock.core.permissions.RestrictedGuideTarget
+import com.shawon.focuslock.core.permissions.RestrictedPermissionGuideSheet
 import com.shawon.focuslock.domain.model.ProtectionHealth
 
 @Composable
@@ -60,6 +62,8 @@ fun PermissionSetupPage(
     val isBn = strings.isBangla
     var showAdminDialog by remember { mutableStateOf(false) }
     var adminNotice by remember { mutableStateOf<String?>(null) }
+    var guideTarget by remember { mutableStateOf<RestrictedGuideTarget?>(null) }
+    val accInSettings = remember(health) { PermissionManager.isAccessibilityEnabledInSettings(context) }
     val oemName = remember { OemGuidanceProvider.getGuidance().manufacturerName }
 
     Column(
@@ -81,7 +85,13 @@ fun PermissionSetupPage(
             note = ob.permAccNote,
             actionLabel = ob.permAccAction,
             onInfoClick = { tour?.showExplanation("perm_accessibility") },
-            onClick = onOpenAccessibility,
+            onClick = {
+                if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) || (accInSettings && !health.accessibilityEnabled)) {
+                    guideTarget = RestrictedGuideTarget.ACCESSIBILITY
+                } else {
+                    onOpenAccessibility()
+                }
+            },
             modifier = Modifier.tourTarget(tour, "perm_accessibility"),
         )
 
@@ -99,18 +109,26 @@ fun PermissionSetupPage(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (isBn) {
-                        "অ্যাক্সেসিবিলিটি ধূসর/বন্ধ দেখালে: App Info → উপরের ⋮ মেনু → Allow restricted settings চালু করে আবার চেষ্টা করুন।"
+                        "১. আগে একবার Accessibility চালুর চেষ্টা করে 'Restricted setting' পপআপ আনুন।\n২. তারপর App Info → ⋮ মেনু → Allow restricted settings অন করুন।\n৩. ফিরে এসে FocusLock চালু করুন।"
                     } else {
-                        "If Accessibility is grayed out: open App Info → top-right ⋮ menu → Allow restricted settings, then retry."
+                        "1. Try toggling Accessibility ON once so Android shows 'Restricted setting'.\n2. Open App Info → ⋮ menu → Allow restricted settings.\n3. Return and enable FocusLock."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = FocusTheme.palette.textSecondary,
                 )
                 Spacer(Modifier.height(8.dp))
-                SecondaryActionButton(
-                    text = st.appInfoAction,
-                    onClick = { PermissionManager.openAppInfoSettings(context) },
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryActionButton(
+                        text = if (isBn) "ধাপভিত্তিক গাইড" else "Step guide",
+                        onClick = { guideTarget = RestrictedGuideTarget.ACCESSIBILITY },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SecondaryActionButton(
+                        text = st.appInfoAction,
+                        onClick = { PermissionManager.openAppInfoSettings(context) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -225,6 +243,15 @@ fun PermissionSetupPage(
                             }
                         },
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        SecondaryActionButton(
+                            text = if (isBn) "সাইডলোড গাইড দেখুন" else "Restricted settings guide",
+                            onClick = {
+                                showAdminDialog = false
+                                guideTarget = RestrictedGuideTarget.DEVICE_ADMIN
+                            },
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -236,6 +263,21 @@ fun PermissionSetupPage(
             dismissButton = {
                 TextButton(onClick = { showAdminDialog = false }) { Text(strings.common.close, color = FocusTheme.palette.textSecondary) }
             },
+        )
+    }
+
+    guideTarget?.let { target ->
+        RestrictedPermissionGuideSheet(
+            target = target,
+            isDisconnected = target == RestrictedGuideTarget.ACCESSIBILITY && accInSettings && !health.accessibilityEnabled,
+            onOpenTargetSettings = {
+                when (target) {
+                    RestrictedGuideTarget.ACCESSIBILITY -> onOpenAccessibility()
+                    RestrictedGuideTarget.OVERLAY -> onOpenOverlay()
+                    RestrictedGuideTarget.DEVICE_ADMIN -> PermissionManager.openSecuritySettings(context)
+                }
+            },
+            onDismiss = { guideTarget = null },
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.shawon.focuslock.features.home.components
 
+import android.os.Build
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -171,6 +173,7 @@ fun ProtectionDisabledWarningDialog(
     onDismiss: () -> Unit,
 ) {
     val strings = FocusTheme.strings
+    val isBn = strings.isBangla
     val h = strings.home
     val c = strings.common
     AlertDialog(
@@ -185,11 +188,24 @@ fun ProtectionDisabledWarningDialog(
             )
         },
         text = {
-            Text(
-                text = h.protectionOffBody,
-                style = MaterialTheme.typography.bodyMedium,
-                color = FocusTheme.palette.textSecondary,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = h.protectionOffBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FocusTheme.palette.textSecondary,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Text(
+                        text = if (isBn) {
+                            "Android 13+ সাইডলোড: আগে Accessibility একবার চালুর চেষ্টা করুন, তারপর App Info > ⋮ > Allow restricted settings অন করুন।"
+                        } else {
+                            "Android 13+ sideload tip: tap the Accessibility toggle once first, then open App Info > ⋮ > Allow restricted settings."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FocusTheme.palette.warning,
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = onEnableProtection) {
@@ -198,7 +214,60 @@ fun ProtectionDisabledWarningDialog(
         },
         dismissButton = {
             TextButton(onClick = onStartTimerOnly) {
-                Text(h.timerOnly, color = FocusTheme.palette.textSecondary)
+                Text(
+                    text = h.timerOnly,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+fun EmptyBlocklistWarningDialog(
+    onChooseApps: () -> Unit,
+    onStartAnyway: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isBn = FocusTheme.strings.isBangla
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FocusRadius.modal),
+        containerColor = FocusTheme.palette.surface,
+        title = {
+            Text(
+                text = if (isBn) "কোনো ব্লক অ্যাপ নেই" else "No apps blocked",
+                style = MaterialTheme.typography.titleLarge,
+                color = FocusTheme.palette.textPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = if (isBn) {
+                    "আপনি Blocklist মোডে আছেন, কিন্তু কোনো অ্যাপ বাছাই করেননি—তাই এই সেশনে কোনো অ্যাপই ব্লক হবে না।"
+                } else {
+                    "You're in Blocklist mode with 0 apps selected, so nothing will be blocked during this session."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = FocusTheme.palette.textSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onChooseApps) {
+                Text(
+                    text = if (isBn) "অ্যাপ বাছাই করুন" else "Choose apps",
+                    color = FocusTheme.palette.accent,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onStartAnyway) {
+                Text(
+                    text = if (isBn) "তবুও শুরু করুন" else "Start anyway",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = FocusTheme.palette.textMuted,
+                )
             }
         },
     )

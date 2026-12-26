@@ -100,24 +100,19 @@ fun SettingsStatusRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = FocusTheme.palette.textPrimary,
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = FocusTheme.palette.textPrimary,
-                modifier = Modifier.weight(1f, fill = false),
+        )
+        if (onInfoClick != null) {
+            SettingInfoIconButton(
+                onClick = onInfoClick,
+                contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
             )
-            if (onInfoClick != null) {
-                SettingInfoIconButton(
-                    onClick = onInfoClick,
-                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
-                )
-            }
         }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         StatusPill(
             label = if (active) strings.common.active else strings.common.fix,
             tint = if (active) FocusTheme.palette.success else FocusTheme.palette.warning,
@@ -163,14 +158,14 @@ fun SettingsToggleRow(
                     modifier = Modifier.size(13.dp),
                 )
             }
-            if (onInfoClick != null) {
-                SettingInfoIconButton(
-                    onClick = onInfoClick,
-                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
-                )
-            }
         }
-        Spacer(Modifier.width(6.dp))
+        if (onInfoClick != null) {
+            SettingInfoIconButton(
+                onClick = onInfoClick,
+                contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         FocusSwitch(
             checked = checked,
             enabled = enabled,
@@ -197,22 +192,17 @@ fun SettingsStepperRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = FocusTheme.palette.textPrimary,
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = FocusTheme.palette.textPrimary,
-                modifier = Modifier.weight(1f, fill = false),
+        )
+        if (onInfoClick != null) {
+            SettingInfoIconButton(
+                onClick = onInfoClick,
+                contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
             )
-            if (onInfoClick != null) {
-                SettingInfoIconButton(
-                    onClick = onInfoClick,
-                    contentDescriptionText = String.format(strings.onboarding.aboutPermCdFmt, label),
-                )
-            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -233,7 +223,7 @@ fun SettingsStepperRow(
 private fun StepperChip(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(36.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(FocusRadius.sm))
             .background(FocusTheme.palette.surfaceElevated)

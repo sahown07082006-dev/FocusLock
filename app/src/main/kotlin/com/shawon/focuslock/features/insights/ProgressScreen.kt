@@ -239,7 +239,7 @@ fun ProgressScreen(
 
         FocusCard(
             padding = FocusSpacing.lg,
-            hero = true,
+            hero = false,
             modifier = Modifier.tourTarget(tour, "progress_tower").focusEnter(3),
         ) {
             Row(

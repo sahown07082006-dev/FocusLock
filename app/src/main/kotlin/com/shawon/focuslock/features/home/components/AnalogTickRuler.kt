@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.shawon.focuslock.core.designsystem.FocusRadius
 import com.shawon.focuslock.core.designsystem.FocusTheme
-import com.shawon.focuslock.core.time.TimeUtils
 
 @Composable
 fun AnalogTickRuler(
@@ -57,7 +56,7 @@ fun AnalogTickRuler(
             .border(BorderStroke(0.75.dp, stroke), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val tickWidth = 28.dp
+        val tickWidth = 32.dp
         val sidePad = ((maxWidth - tickWidth) / 2).coerceAtLeast(0.dp)
 
         LazyRow(
@@ -97,9 +96,14 @@ fun AnalogTickRuler(
                         )
                     }
                     if (isMajor) {
+                        val compactLabel = when {
+                            minutes % 60 == 0 -> "${minutes / 60}${timeStrings.unitHour}"
+                            minutes < 60 -> "$minutes"
+                            else -> "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
+                        }
                         Text(
-                            text = TimeUtils.formatDurationMinutes(minutes, timeStrings),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = compactLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = if (isSelected) accent else FocusTheme.palette.textMuted,
                             maxLines = 1,
                         )

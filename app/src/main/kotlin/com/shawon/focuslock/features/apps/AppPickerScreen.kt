@@ -112,7 +112,7 @@ fun AppPickerScreen(
     AutoStartTourEffect(TourId.APP_PICKER, enabled = !isLoading || allApps.isNotEmpty())
 
     LaunchedEffect(Unit) {
-        installedAppsRepository.loadApps(forceRefresh = true)
+        installedAppsRepository.loadApps(forceRefresh = false)
     }
 
     val filteredApps = remember(allApps, searchQuery, selectedCategory, showSelectedOnly, selected) {
@@ -250,7 +250,7 @@ fun AppPickerScreen(
                         .padding(horizontal = FocusSpacing.screenHorizontal)
                         .alpha(if (modeSwitchLocked) 0.55f else 1f),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
             }
             if (subtitle.isNotBlank()) {
                 Text(
@@ -259,7 +259,7 @@ fun AppPickerScreen(
                     color = FocusTheme.palette.textSecondary,
                     modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(2.dp))
             }
             Text(
                 text = if (isBlocklist) {
@@ -273,7 +273,7 @@ fun AppPickerScreen(
                 color = FocusTheme.palette.textMuted,
                 modifier = Modifier.padding(horizontal = FocusSpacing.screenHorizontal),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -317,7 +317,7 @@ fun AppPickerScreen(
                 ),
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
             Column(modifier = Modifier.fillMaxWidth().tourTarget(tour, "picker_categories")) {
             if (availableCategories.isNotEmpty()) {

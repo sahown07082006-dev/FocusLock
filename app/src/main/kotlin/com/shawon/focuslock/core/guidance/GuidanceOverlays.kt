@@ -98,7 +98,7 @@ fun HelpIconButton(
         icon = AppIcons.Help,
         contentDescription = FocusTheme.strings.common.helpCd,
         onClick = onClick,
-        size = 34.dp,
+        size = 38.dp,
         iconSize = 18.dp,
         tint = FocusTheme.palette.textSecondary,
         containerColor = FocusTheme.palette.surface,
@@ -115,7 +115,7 @@ fun SettingInfoIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = contentDescriptionText },

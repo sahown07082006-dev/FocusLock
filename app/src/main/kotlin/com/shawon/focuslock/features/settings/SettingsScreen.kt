@@ -197,6 +197,7 @@ fun SettingsScreen(
                         SettingsPage.STRICT_MODE -> StrictModeSettingsPage(
                             prefs = prefs,
                             lockState = lockState,
+                            health = protectionHealth,
                             onUpdatePrefs = onUpdatePrefs,
                             onStealthModeChanged = onStealthModeChanged,
                         )

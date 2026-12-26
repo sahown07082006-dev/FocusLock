@@ -13,7 +13,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -68,9 +67,9 @@ object FocusMotion {
     fun duration(baseMs: Int, enabled: Boolean): Int = if (enabled) baseMs else 0
 
     fun tabTransition(enabled: Boolean): ContentTransform {
-        val ms = duration(NORMAL_MS, enabled)
-        return (fadeIn(tween(ms, easing = Easing)) + scaleIn(tween(ms, easing = Easing), initialScale = 0.985f)) togetherWith
-            fadeOut(tween(duration(FAST_MS, enabled), easing = Easing))
+        val ms = duration(180, enabled)
+        return fadeIn(tween(ms, easing = Easing)) togetherWith
+            fadeOut(tween(duration(120, enabled), easing = Easing))
     }
 
     fun drillDownTransition(goingDeeper: Boolean, enabled: Boolean): ContentTransform {
@@ -91,7 +90,7 @@ object FocusMotion {
 fun Modifier.focusEnter(index: Int = 0): Modifier = composed {
     val animate = FocusTheme.animationsEnabled
     val alpha = remember { Animatable(if (animate) 0f else 1f) }
-    val offsetY = remember { Animatable(if (animate) 22f else 0f) }
+    val offsetY = remember { Animatable(if (animate) 14f else 0f) }
 
     LaunchedEffect(animate) {
         if (!animate) {
@@ -99,7 +98,7 @@ fun Modifier.focusEnter(index: Int = 0): Modifier = composed {
             offsetY.snapTo(0f)
             return@LaunchedEffect
         }
-        val stagger = (index.coerceIn(0, 6) * 32L)
+        val stagger = (index.coerceIn(0, 4) * 20L)
         if (stagger > 0L) delay(stagger)
         launch { alpha.animateTo(1f, tween(FocusMotion.NORMAL_MS, easing = FocusMotion.Easing)) }
         launch { offsetY.animateTo(0f, FocusMotion.SpringSnappy) }
@@ -117,26 +116,27 @@ fun FocusAmbientHalo(
     color: Color,
     size: Dp,
     modifier: Modifier = Modifier,
+    pulse: Boolean = false,
 ) {
     val animate = FocusTheme.animationsEnabled
-    val pulse = if (active && animate) {
+    val scaleFactor = if (active && pulse && animate) {
         val infinite = rememberInfiniteTransition(label = "ambientHalo")
         val p by infinite.animateFloat(
-            initialValue = 0.86f,
-            targetValue = 1.06f,
+            initialValue = 0.90f,
+            targetValue = 1.04f,
             animationSpec = infiniteRepeatable(
-                animation = tween(3_600, easing = FastOutSlowInEasing),
+                animation = tween(3_800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "haloScale",
         )
         p
     } else {
-        0.95f
+        0.96f
     }
-    val glowAlpha = if (active) 0.14f else 0.06f
+    val glowAlpha = if (active) 0.12f else 0.05f
     Canvas(modifier = modifier.size(size)) {
-        val radius = (this.size.minDimension / 2f) * pulse
+        val radius = (this.size.minDimension / 2f) * scaleFactor
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(color.copy(alpha = glowAlpha), color.copy(alpha = glowAlpha * 0.25f), Color.Transparent),

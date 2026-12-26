@@ -196,15 +196,21 @@ private fun TemplatePillChip(
             overflow = TextOverflow.Ellipsis,
         )
         if (onDelete != null) {
-            Spacer(Modifier.width(5.dp))
-            Icon(
-                imageVector = AppIcons.Close,
-                contentDescription = "Delete",
-                tint = FocusTheme.palette.textMuted,
+            Spacer(Modifier.width(2.dp))
+            Box(
                 modifier = Modifier
-                    .size(13.dp)
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(FocusRadius.pill))
                     .clickable(onClick = onDelete),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = AppIcons.Close,
+                    contentDescription = "Delete",
+                    tint = FocusTheme.palette.textMuted,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
         }
     }
 }
@@ -461,12 +467,12 @@ private fun PomoStepperRow(label: String, value: String, onMinus: () -> Unit, on
         Text(label, style = MaterialTheme.typography.bodyLarge, color = FocusTheme.palette.textPrimary)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(FocusRadius.sm)).background(FocusTheme.palette.surfaceElevated).clickable(onClick = onMinus),
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(FocusRadius.sm)).background(FocusTheme.palette.surfaceElevated).clickable(onClick = onMinus),
                 contentAlignment = Alignment.Center,
             ) { Text("-", color = FocusTheme.palette.textPrimary) }
-            Text(value, style = MaterialTheme.typography.labelLarge, color = FocusTheme.palette.accent)
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = FocusTheme.palette.accent)
             Box(
-                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(FocusRadius.sm)).background(FocusTheme.palette.surfaceElevated).clickable(onClick = onPlus),
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(FocusRadius.sm)).background(FocusTheme.palette.surfaceElevated).clickable(onClick = onPlus),
                 contentAlignment = Alignment.Center,
             ) { Text("+", color = FocusTheme.palette.textPrimary) }
         }
