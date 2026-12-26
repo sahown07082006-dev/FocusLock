@@ -232,7 +232,7 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        val guardTamper = prefs.blockSettingsInStrictMode
+        val guardTamper = sessionStrict || prefs.blockSettingsInStrictMode
         if (guardTamper && isSettingsPkg) {
             if (isWindowState || now - lastTamperScanAtMs > TAMPER_SCAN_THROTTLE_MS) {
                 lastTamperScanAtMs = now
@@ -270,15 +270,34 @@ class FocusAccessibilityService : AccessibilityService() {
                 val task = Runnable {
                     pendingCurtainHomeRunnable = null
                     if (isScreenInteractive && container.sessionCoordinator.isSessionActive()) {
+                        val launcherPkgs = container.systemPackagesResolver.launcherPackages()
+                        if (!isCurrentlyOnLauncher(launcherPkgs)) {
+                            if (!ejectHomeThrottled(System.currentTimeMillis())) {
+                                launchHomeIntentFallback()
+                            }
+                        }
                         container.blockingController.markCurtainHomeExecuted()
-                        ejectHomeThrottled(System.currentTimeMillis())
                     }
                 }
                 pendingCurtainHomeRunnable = task
                 mainHandler.postDelayed(task, CURTAIN_HOME_DELAY_MS)
             },
             onCancelHomeEject = { cancelPendingCurtainHome() },
-            onImmediateGoHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
+            onImmediateGoHome = {
+                val launcherPkgs = container.systemPackagesResolver.launcherPackages()
+                if (!isCurrentlyOnLauncher(launcherPkgs)) {
+                    val ok = performGlobalAction(GLOBAL_ACTION_HOME)
+                    if (!ok) {
+                        launchHomeIntentFallback()
+                    } else {
+                        mainHandler.postDelayed({
+                            if (isScreenInteractive && !isCurrentlyOnLauncher(launcherPkgs)) {
+                                launchHomeIntentFallback()
+                            }
+                        }, 60L)
+                    }
+                }
+            },
         )
     }
 
@@ -388,11 +407,19 @@ class FocusAccessibilityService : AccessibilityService() {
         pendingVerifyRunnable = null
     }
 
-    private fun ejectHomeThrottled(now: Long) {
+    private fun isCurrentlyOnLauncher(launcherPkgs: Set<String>): Boolean {
+        val activePkg = rootInActiveWindow?.packageName?.toString()?.trim() ?: return false
+        return activePkg in launcherPkgs
+    }
+
+    private fun ejectHomeThrottled(now: Long): Boolean {
         if (now - lastHomeEjectAtMs > HOME_EJECT_COOLDOWN_MS) {
             lastHomeEjectAtMs = now
-            performGlobalAction(GLOBAL_ACTION_HOME)
+            val ok = performGlobalAction(GLOBAL_ACTION_HOME)
+            if (!ok) launchHomeIntentFallback()
+            return true
         }
+        return false
     }
 
     private fun isPowerMenuWindow(pkg: String, className: String): Boolean {

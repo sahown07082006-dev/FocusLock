@@ -371,8 +371,8 @@ class BlockOverlayManager(
             }
             setPadding(dp(20), dp(10), dp(20), dp(10))
             setOnClickListener {
-                dismissAnimatedNow()
                 onGoHome()
+                mainHandler.postDelayed({ dismissAnimatedNow() }, 40L)
             }
         }
         val dialerBtn = Button(context).apply {

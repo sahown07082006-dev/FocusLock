@@ -71,14 +71,8 @@ class BlockingController(
             launchMainApp()
         },
         onGoHome = {
-            val needEject = synchronized(lock) {
-                val eject = !homeEjectedForCurrentCurtain
-                clearCurtainStateLocked()
-                eject
-            }
-            if (needEject) {
-                onFallbackGoHome?.invoke() ?: sendHomeIntentSafe()
-            }
+            synchronized(lock) { clearCurtainStateLocked() }
+            onFallbackGoHome?.invoke() ?: sendHomeIntentSafe()
         },
         onOpenDialer = {
             clearCurtainStateLocked()
