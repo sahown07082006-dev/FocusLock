@@ -58,11 +58,12 @@ class BlockOverlayManager(
     private val tickerRunnable = object : Runnable {
         override fun run() {
             if (!isShowing || overlayView == null || isDismissing) return
-            if (isCallActiveProvider()) {
+            val rem = remainingMillisProvider()
+            if (isCallActiveProvider() || rem <= 0L) {
                 dismissImmediateNow()
                 return
             }
-            timerTextView?.text = TimeUtils.formatCountdown(remainingMillisProvider())
+            timerTextView?.text = TimeUtils.formatCountdown(rem)
             mainHandler.postDelayed(this, TICK_INTERVAL_MS)
         }
     }
@@ -70,7 +71,7 @@ class BlockOverlayManager(
     fun isVisible(): Boolean = isShowing && !isDismissing && overlayView != null
 
     fun showOrUpdate(remainingMillis: Long, blockedAttemptCount: Int = 0): Boolean {
-        if (isCallActiveProvider() || !PermissionManager.isOverlayGranted(context)) {
+        if (isCallActiveProvider() || remainingMillis <= 0L || !PermissionManager.isOverlayGranted(context)) {
             dismissImmediate()
             return false
         }

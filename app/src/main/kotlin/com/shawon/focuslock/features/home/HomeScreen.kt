@@ -321,7 +321,13 @@ fun HomeScreen(
                     tint = pillTint,
                     background = pillBg,
                     icon = if (protectionHealth.status.isFullyProtected) AppIcons.ShieldCheck else AppIcons.Warning,
-                    onClick = onOpenProtectionHealth,
+                    onClick = {
+                        if (!protectionHealth.accessibilityEnabled && protectionHealth.accessibilityToggledInSettings) {
+                            showAccGuideSheet = true
+                        } else {
+                            onOpenProtectionHealth()
+                        }
+                    },
                     modifier = Modifier.tourTarget(tour, "home_protection_pill"),
                 )
                 HelpIconButton(onClick = { tour?.openHelpMenu(TourId.HOME) })

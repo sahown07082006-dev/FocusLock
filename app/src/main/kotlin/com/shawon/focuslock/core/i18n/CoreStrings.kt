@@ -54,6 +54,7 @@ data class ProtectionStrings(
     val recoveryDetail: String,
     val disabledHeadline: String,
     val disabledDisconnectedDetail: String,
+    val disabledZombieHeadline: String,
     val disabledMissingDetail: String,
     val limitedHeadline: String,
     val limitedUsageDetail: String,

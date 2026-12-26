@@ -60,6 +60,7 @@ class BlockingController(
 
     private var onCancelPendingHome: (() -> Unit)? = null
     private var onFallbackGoHome: (() -> Unit)? = null
+    private var pendingHomeScheduled: Boolean = false
 
     private val overlayManager = BlockOverlayManager(
         context = context,
@@ -226,11 +227,12 @@ class BlockingController(
                         overlayManager.showOrUpdate(remaining, nextAttempts)
 
                         // Schedule silent background HOME once per curtain episode (stops background video/audio)
-                        if (!alreadyCurtain && !homeEjectedForCurrentCurtain) {
-                            homeEjectedForCurrentCurtain = true
+                        if (!alreadyCurtain && !homeEjectedForCurrentCurtain && !pendingHomeScheduled) {
                             if (onScheduleHomeEject != null) {
+                                pendingHomeScheduled = true
                                 onScheduleHomeEject.invoke()
                             } else {
+                                homeEjectedForCurrentCurtain = true
                                 onBeforeBlockRedirect?.invoke()
                             }
                         }
@@ -265,9 +267,17 @@ class BlockingController(
         return decision
     }
 
+    fun markCurtainHomeExecuted() {
+        synchronized(lock) {
+            pendingHomeScheduled = false
+            homeEjectedForCurrentCurtain = true
+        }
+    }
+
     private fun clearCurtainStateLocked() {
         curtainActive = false
         homeEjectedForCurrentCurtain = false
+        pendingHomeScheduled = false
         onCancelPendingHome?.invoke()
     }
 

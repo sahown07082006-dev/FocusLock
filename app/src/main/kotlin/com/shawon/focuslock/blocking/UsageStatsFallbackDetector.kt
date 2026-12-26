@@ -58,7 +58,8 @@ class UsageStatsFallbackDetector(
             val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                 ?: return null
             val now = System.currentTimeMillis()
-            val begin = (lastEventTimeMs - 1_000L).coerceAtLeast(now - MAX_LOOKBACK_MS)
+            val lookback = if (lastDetectedPackage == null) (now - MAX_LOOKBACK_MS) else (lastEventTimeMs - 1_000L)
+            val begin = lookback.coerceAtLeast(now - MAX_LOOKBACK_MS)
             val events = manager.queryEvents(begin, now) ?: return null
 
             val event = UsageEvents.Event()
@@ -84,8 +85,18 @@ class UsageStatsFallbackDetector(
             }
             if (latestPkg != null) {
                 lastEventTimeMs = latestTs
+                return latestPkg
             }
-            latestPkg
+            if (lastDetectedPackage == null) {
+                val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 120_000L, now)
+                val recent = stats?.filter { it.lastTimeUsed in (now - 120_000L)..(now + FUTURE_SKEW_TOLERANCE_MS) }
+                    ?.maxByOrNull { it.lastTimeUsed }
+                if (recent != null && !recent.packageName.isNullOrBlank()) {
+                    lastEventTimeMs = recent.lastTimeUsed
+                    return recent.packageName
+                }
+            }
+            null
         } catch (_: Exception) {
             null
         }

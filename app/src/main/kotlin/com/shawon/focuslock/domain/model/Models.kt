@@ -96,6 +96,7 @@ enum class ProtectionStatus {
 data class ProtectionHealth(
     val status: ProtectionStatus = ProtectionStatus.UNKNOWN,
     val accessibilityEnabled: Boolean = false,
+    val accessibilityToggledInSettings: Boolean = false,
     val overlayGranted: Boolean = false,
     val usageAccessGranted: Boolean = false,
     val notificationsGranted: Boolean = false,

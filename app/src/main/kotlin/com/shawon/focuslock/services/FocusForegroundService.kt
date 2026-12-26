@@ -37,6 +37,7 @@ class FocusForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var usageFallbackDetector: UsageStatsFallbackDetector? = null
+    private var accMonitorJob: kotlinx.coroutines.Job? = null
     private var inForeground = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -87,6 +88,7 @@ class FocusForegroundService : Service() {
             else -> {
                 _isRunning.value = true
                 container.protectionStatusManager.refresh()
+                startAccessibilityMonitor(container)
                 if (container.sessionCoordinator.isSessionActive()) {
                     updateNotification(displayRemaining)
                     syncUsageFallback(container)
@@ -109,6 +111,8 @@ class FocusForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        accMonitorJob?.cancel()
+        accMonitorJob = null
         usageFallbackDetector?.stop()
         usageFallbackDetector = null
         serviceScope.cancel()
@@ -119,6 +123,16 @@ class FocusForegroundService : Service() {
             container.protectionStatusManager.refresh()
         }
         super.onDestroy()
+    }
+
+    private fun startAccessibilityMonitor(container: AppContainer) {
+        if (accMonitorJob?.isActive == true) return
+        accMonitorJob = serviceScope.launch {
+            FocusAccessibilityService.isConnected.collect {
+                syncUsageFallback(container)
+                container.protectionStatusManager.refresh()
+            }
+        }
     }
 
     private fun syncUsageFallback(container: AppContainer) {

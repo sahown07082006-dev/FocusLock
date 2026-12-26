@@ -23,18 +23,17 @@ object SettingsTamperDetector {
     fun isFocusLockTamperScreen(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
+        allowedPackages: Set<String> = BlockDecisionEngine.SETTINGS_PACKAGES,
     ): Boolean {
-        return scanWindows(rootInActiveWindow, windows) { text ->
-            text.contains("focuslock", ignoreCase = true) ||
-                text.contains("com.shawon.focuslock", ignoreCase = true)
-        }
+        return isFocusLockUninstallProtectionScreen(rootInActiveWindow, windows, allowedPackages)
     }
 
     fun isPowerMenuDialogVisible(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
     ): Boolean {
-        return scanWindows(rootInActiveWindow, windows) { text ->
+        val systemPkgs = setOf("com.android.systemui", "android")
+        return scanWindows(rootInActiveWindow, windows, systemPkgs) { text ->
             val lower = text.lowercase()
             lower == "power off" ||
                 lower == "restart" ||
@@ -48,17 +47,10 @@ object SettingsTamperDetector {
     fun isFocusLockUninstallProtectionScreen(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
-        allowedPackages: Set<String>? = null,
+        allowedPackages: Set<String>? = BlockDecisionEngine.SETTINGS_PACKAGES,
     ): Boolean {
         return evaluatePerWindow(rootInActiveWindow, windows, allowedPackages) { snap ->
-            if (snap.anyContains("do you want to update") ||
-                snap.anyContains("update this app") ||
-                snap.anyContains("অ্যাপটি আপডেট") ||
-                snap.anyContains("allow restricted settings") ||
-                snap.anyContains("restricted setting")
-            ) {
-                return@evaluatePerWindow false
-            }
+            if (isUpdateOrRestrictedSettingsScreen(snap)) return@evaluatePerWindow false
             snap.hasFocusLockIdentity && (
                 isDeviceAdminDeactivateScreen(snap) ||
                     isAppInfoOrUninstallDialog(snap) ||
@@ -70,11 +62,23 @@ object SettingsTamperDetector {
     fun isLauncherUninstallConfirmationScreen(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
-        allowedPackages: Set<String>? = null,
+        allowedPackages: Set<String>?,
     ): Boolean {
         return evaluatePerWindow(rootInActiveWindow, windows, allowedPackages) { snap ->
-            snap.hasFocusLockIdentity && isUninstallDialogOnly(snap)
+            if (isUpdateOrRestrictedSettingsScreen(snap)) return@evaluatePerWindow false
+            snap.hasFocusLockIdentity && isLauncherUninstallDialogOnly(snap)
         }
+    }
+
+    private fun isUpdateOrRestrictedSettingsScreen(snap: ScreenTextSnapshot): Boolean {
+        return snap.anyContains("do you want to update") ||
+            snap.anyContains("update this app") ||
+            snap.anyContains("update focuslock") ||
+            snap.anyContains("an update to this") ||
+            snap.anyContains("অ্যাপটি আপডেট") ||
+            snap.anyContains("আপডেট করতে চান") ||
+            snap.anyContains("allow restricted settings") ||
+            snap.anyContains("restricted setting")
     }
 
     private inline fun evaluatePerWindow(
@@ -104,12 +108,14 @@ object SettingsTamperDetector {
     }
 
     private fun isDeviceAdminDeactivateScreen(snap: ScreenTextSnapshot): Boolean {
-        if (snap.anyContains("activate this device admin") ||
-            snap.anyContains("activate device admin") ||
-            snap.anyEquals("activate")
-        ) {
-            return false
-        }
+        val looksLikeActivation = (
+            snap.anyContains("activate this device admin") ||
+                snap.anyContains("activate device admin") ||
+                snap.actionMatches("activate") ||
+                snap.anyEquals("activate")
+            ) && !snap.anyContains("deactivate")
+        if (looksLikeActivation) return false
+
         val hasExplicitDeactivatePhrase = snap.anyContains("deactivate this device admin") ||
             snap.anyContains("deactivate device admin") ||
             snap.anyContains("deactivate & uninstall") ||
@@ -126,74 +132,128 @@ object SettingsTamperDetector {
             snap.anyEquals("deactivate & uninstall") ||
             snap.anyEquals("deactivate and uninstall")
         val hasAdminContext = snap.anyContains("device admin") ||
-            snap.anyContains("active admin") ||
-            snap.anyContains("lock the screen")
+            snap.anyContains("active admin")
 
         return hasDeactivateButton && hasAdminContext
     }
 
-    private fun isUninstallDialogOnly(snap: ScreenTextSnapshot): Boolean {
-        if (snap.anyContains("do you want to uninstall") ||
+    private fun isUninstallConfirmationMessage(snap: ScreenTextSnapshot): Boolean {
+        return snap.anyContains("do you want to uninstall") ||
             snap.anyContains("uninstall this app") ||
             snap.anyContains("want to uninstall this app") ||
             snap.anyContains("uninstall focuslock") ||
             snap.anyContains("uninstall \"focuslock\"") ||
             snap.anyContains("delete \"focuslock\"") ||
+            snap.anyContains("remove focuslock") ||
             snap.anyContains("all app data will be deleted") ||
             snap.anyContains("আনইনস্টল করতে চান") ||
-            snap.anyContains("এই অ্যাপটি আনইনস্টল")
+            snap.anyContains("এই অ্যাপটি আনইনস্টল") ||
+            snap.anyContains("focuslock আনইনস্টল")
+    }
+
+    private fun isLauncherUninstallDialogOnly(snap: ScreenTextSnapshot): Boolean {
+        // Reject full Home workspace / app drawer / FocusLock home widget noise.
+        if (snap.allTexts.size > 16) return false
+        if (snap.anyContains("widgets") ||
+            snap.anyContains("wallpaper") ||
+            snap.anyContains("home settings") ||
+            snap.anyContains("app info") ||
+            snap.anyContains("streak")
         ) {
-            return true
+            return false
         }
 
-        val looksLikeShortcutMenu = snap.anyContains("widgets") || snap.anyContains("app info")
-        if (looksLikeShortcutMenu && !snap.anyEquals("cancel")) return false
+        val hasExplicitFocusLockUninstall = snap.anyContains("uninstall focuslock") ||
+            snap.anyContains("uninstall \"focuslock\"") ||
+            snap.anyContains("delete \"focuslock\"") ||
+            snap.anyContains("remove focuslock") ||
+            snap.anyContains("focuslock আনইনস্টল")
+        if (hasExplicitFocusLockUninstall) return true
+
+        if (!isUninstallConfirmationMessage(snap)) return false
+        val hasDialogButton = snap.anyEquals("uninstall") ||
+            snap.actionMatches("uninstall") ||
+            snap.anyEquals("ok") ||
+            snap.actionMatches("ok") ||
+            snap.anyEquals("delete") ||
+            snap.anyEquals("আনইনস্টল")
+        val hasCancelButton = snap.anyEquals("cancel") ||
+            snap.actionMatches("cancel") ||
+            snap.anyEquals("বাতিল")
+        return hasDialogButton && hasCancelButton
+    }
+
+    private fun isAppInfoOrUninstallDialog(snap: ScreenTextSnapshot): Boolean {
+        if (isUninstallConfirmationMessage(snap)) return true
 
         val hasUninstallAction = snap.anyEquals("uninstall") ||
             snap.actionMatches("uninstall") ||
             snap.anyEquals("আনইনস্টল")
-        val hasDialogButton = snap.anyEquals("cancel") ||
-            snap.actionMatches("cancel") ||
-            snap.anyEquals("ok") ||
-            snap.actionMatches("ok") ||
-            snap.anyEquals("delete") ||
-            snap.anyEquals("বাতিল")
-        return hasUninstallAction && hasDialogButton
-    }
+        val hasForceStop = snap.anyEquals("force stop") ||
+            snap.actionMatches("force stop") ||
+            snap.anyEquals("জোরপূর্বক বন্ধ") ||
+            snap.anyEquals("জোর করে থামান")
 
-    private fun isAppInfoOrUninstallDialog(snap: ScreenTextSnapshot): Boolean {
-        if (isUninstallDialogOnly(snap)) return true
+        if (hasUninstallAction && hasForceStop) return true
+
+        // Ignore multi-app lists without overriding real App Info screens
+        // (MIUI App Info has "Autostart", AOSP App Info has "Display over other apps").
+        val looksLikeMultiAppList = !hasForceStop && !hasUninstallAction && (
+            snap.anyContains("manage apps") ||
+                snap.anyContains("all apps") ||
+                snap.anyContains("search apps") ||
+                snap.anyContains("apps list") ||
+                snap.anyContains("special app access") ||
+                snap.anyContains("display over other apps") ||
+                snap.anyContains("usage access")
+            )
+        if (looksLikeMultiAppList) return false
 
         var detailSignals = 0
-        if (snap.anyEquals("uninstall") || snap.actionMatches("uninstall") || snap.anyEquals("আনইনস্টল")) detailSignals += 1
-        if (snap.anyEquals("force stop") || snap.actionMatches("force stop") || snap.anyEquals("জোরপূর্বক বন্ধ")) detailSignals += 1
+        if (hasUninstallAction) detailSignals += 1
+        if (hasForceStop) detailSignals += 1
         if (snap.anyContains("clear storage") || snap.anyContains("clear data") || snap.anyContains("storage & cache")) detailSignals += 1
-        if (snap.anyContains("open by default") || snap.anyContains("display over other apps")) detailSignals += 1
-        if (snap.anyContains("app info") || snap.anyContains("app details")) detailSignals += 1
-        if (snap.anyEquals("disable") && snap.anyEquals("force stop")) detailSignals += 1
+        if (snap.anyContains("app info") || snap.anyContains("application info")) detailSignals += 1
+        if (snap.anyEquals("disable") && hasForceStop) detailSignals += 1
 
-        val hasDirectUninstallAndStop =
-            (snap.anyEquals("uninstall") || snap.actionMatches("uninstall") || snap.anyEquals("আনইনস্টল")) &&
-                (snap.anyEquals("force stop") || snap.actionMatches("force stop") || snap.anyEquals("জোরপূর্বক বন্ধ"))
-
-        return hasDirectUninstallAndStop || detailSignals >= 2
+        return detailSignals >= 2
     }
 
     private fun isAccessibilityDetailScreen(snap: ScreenTextSnapshot): Boolean {
+        val looksLikeListScreen = snap.anyContains("downloaded apps") ||
+            snap.anyContains("downloaded services") ||
+            snap.anyContains("installed services") ||
+            snap.anyContains("installed apps") ||
+            snap.anyContains("manage apps") ||
+            snap.anyContains("all apps") ||
+            snap.anyContains("battery usage") ||
+            snap.anyContains("ডাউনলোড করা") ||
+            snap.anyContains("ইনস্টল করা")
+
         if (snap.anyContains("use focuslock") ||
             snap.anyContains("focuslock shortcut") ||
             snap.anyContains("stop focuslock") ||
             snap.anyContains("turn off focuslock") ||
             snap.anyContains("allow focuslock") ||
             snap.anyContains("detects which app is currently in the foreground") ||
+            snap.anyContains("ফোরগ্রাউন্ডে চলছে তা শনাক্ত করে") ||
             snap.anyContains("focuslock ব্যবহার") ||
             snap.anyContains("focuslock বন্ধ")
         ) {
-            return true
+            return !looksLikeListScreen
         }
 
+        if (looksLikeListScreen) return false
         if (snap.anyEquals("allow") && snap.anyEquals("deny")) return false
-        val hasStopDialog = (snap.anyEquals("stop") || snap.anyEquals("turn off") || snap.anyEquals("বন্ধ করুন")) &&
+
+        val hasAccessibilityContext = snap.anyContains("accessibility") ||
+            snap.anyContains("use service") ||
+            snap.anyContains("turn off service") ||
+            snap.anyContains("পরিষেবা") ||
+            snap.anyContains("অ্যাক্সেসিবিলিটি")
+
+        val hasStopDialog = hasAccessibilityContext &&
+            (snap.anyEquals("stop") || snap.anyEquals("turn off") || snap.anyEquals("বন্ধ করুন")) &&
             (snap.anyEquals("cancel") || snap.anyEquals("বাতিল"))
         if (hasStopDialog) return true
 
@@ -203,19 +263,10 @@ object SettingsTamperDetector {
         val hasShortcutOrControl = snap.anyContains("shortcut") ||
             snap.anyContains("full control") ||
             snap.anyContains("observe your actions") ||
-            snap.anyContains("stop") ||
             snap.anyContains("settings") ||
             snap.anyContains("শর্টকাট")
 
-        if (hasUseService && hasShortcutOrControl) return true
-
-        val looksLikeListScreen = snap.anyContains("downloaded apps") ||
-            snap.anyContains("installed services") ||
-            snap.anyContains("downloaded services") ||
-            snap.anyContains("installed apps")
-        if (looksLikeListScreen) return false
-
-        return hasUseService
+        return hasUseService && hasShortcutOrControl
     }
 
     private fun collectTreeSnapshot(root: AccessibilityNodeInfo): ScreenTextSnapshot {
@@ -256,13 +307,23 @@ object SettingsTamperDetector {
     private fun scanWindows(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
+        allowedPackages: Set<String> = emptySet(),
         predicate: (String) -> Boolean,
     ): Boolean {
-        if (scanTree(rootInActiveWindow, predicate)) return true
+        if (rootInActiveWindow != null) {
+            val rootPkg = rootInActiveWindow.packageName?.toString()?.trim()
+            if ((allowedPackages.isEmpty() || rootPkg in allowedPackages) &&
+                scanTree(rootInActiveWindow, predicate)
+            ) {
+                return true
+            }
+        }
         if (windows != null) {
             for (window in windows) {
-                val root = try { window.root } catch (_: Exception) { null }
-                if (root != null && scanTree(root, predicate)) return true
+                val root = try { window.root } catch (_: Exception) { null } ?: continue
+                val rootPkg = root.packageName?.toString()?.trim()
+                if (allowedPackages.isNotEmpty() && rootPkg !in allowedPackages) continue
+                if (scanTree(root, predicate)) return true
             }
         }
         return false

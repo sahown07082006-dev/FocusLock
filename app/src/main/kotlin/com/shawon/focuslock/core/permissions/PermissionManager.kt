@@ -1,6 +1,7 @@
 package com.shawon.focuslock.core.permissions
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.AppOpsManager
@@ -17,6 +18,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.accessibility.AccessibilityManager
 import com.shawon.focuslock.MainActivity
 import com.shawon.focuslock.blocking.FocusAccessibilityService
 
@@ -89,6 +91,24 @@ object PermissionManager {
                 }
             }
             false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isAccessibilityServiceActiveInManager(context: Context): Boolean {
+        return try {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                ?: return false
+            val expected = ComponentName(context, FocusAccessibilityService::class.java)
+            val enabled = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            enabled.any { info ->
+                val rawId = info.id ?: return@any false
+                val parsed = ComponentName.unflattenFromString(rawId)
+                parsed == expected ||
+                    rawId.equals(expected.flattenToString(), ignoreCase = true) ||
+                    rawId.equals(expected.flattenToShortString(), ignoreCase = true)
+            }
         } catch (_: Exception) {
             false
         }
@@ -211,7 +231,30 @@ object PermissionManager {
     }
 
     fun openBatteryOptimizationSettings(context: Context) {
-        launchSafe(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        if (!tryStart(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+            openAppInfoSettings(context)
+        }
+    }
+
+    fun openOemAutostartSettings(context: Context): Boolean {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.miui.securitycenter", "com.miui.appmanager.ApplicationsDetailsActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity"),
+        )
+        for (component in candidates) {
+            val intent = Intent().apply { this.component = component }
+            if (tryStart(context, intent)) return true
+        }
+        openAppInfoSettings(context)
+        return false
     }
 
     fun openSecuritySettings(context: Context) {

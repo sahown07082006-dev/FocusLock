@@ -30,12 +30,21 @@ object AccessibilityAutoHeal {
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             ).orEmpty()
 
-            val alreadyListed = current.split(':')
-                .any { it.equals(flat, ignoreCase = true) || it.equals(shortFlat, ignoreCase = true) }
+            val items = current.split(':').filter { it.isNotBlank() }
+            val alreadyListed = items.any {
+                it.equals(flat, ignoreCase = true) || it.equals(shortFlat, ignoreCase = true)
+            }
 
             if (!alreadyListed) {
-                val updated = if (current.isBlank()) flat else "$current:$flat"
+                val updated = (items + flat).joinToString(":")
                 Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, updated)
+            } else if (!FocusAccessibilityService.isConnected.value) {
+                // Cycle OFF -> ON to force OS rebind from zombie state
+                val withoutSelf = items.filterNot {
+                    it.equals(flat, ignoreCase = true) || it.equals(shortFlat, ignoreCase = true)
+                }
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withoutSelf.joinToString(":"))
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (withoutSelf + flat).joinToString(":"))
             }
             Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             true

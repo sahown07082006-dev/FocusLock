@@ -36,12 +36,16 @@ object BlockDecisionEngine {
         "com.iqoo.secure",
         "com.vivo.permissionmanager",
         "com.huawei.systemmanager",
+        "com.hihonor.systemmanager",
         "com.oneplus.security",
+        "com.oplus.appdetail",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
         "com.miui.packageinstaller",
         "com.samsung.android.packageinstaller",
         "com.oplus.packageinstaller",
+        "com.coloros.packageinstaller",
+        "com.vivo.packageinstaller",
         "com.transsion.phonemaster",
     )
 

@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.WindowManager
@@ -24,6 +25,7 @@ class UninstallShieldOverlay(private val context: Context) {
     private var badgeView: TextView? = null
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
+    private var shownStartElapsedMs: Long = 0L
 
     private val autoHideRunnable = Runnable { hideNow() }
 
@@ -54,9 +56,12 @@ class UninstallShieldOverlay(private val context: Context) {
             badgeView?.text = guardBadgeText
             titleView?.text = title
             subtitleView?.text = subtitle
-            mainHandler.postDelayed(autoHideRunnable, durationMs)
+            val elapsed = SystemClock.elapsedRealtime() - shownStartElapsedMs
+            val cappedRemaining = (MAX_CONTINUOUS_HOLD_MS - elapsed).coerceIn(150L, durationMs)
+            mainHandler.postDelayed(autoHideRunnable, cappedRemaining)
             return
         }
+        shownStartElapsedMs = SystemClock.elapsedRealtime()
 
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -119,6 +124,10 @@ class UninstallShieldOverlay(private val context: Context) {
         titleView = null
         subtitleView = null
         runCatching { windowManager?.removeViewImmediate(view) }
+    }
+
+    companion object {
+        private const val MAX_CONTINUOUS_HOLD_MS = 2_600L
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import com.shawon.focuslock.FocusLockApp
@@ -37,6 +38,9 @@ class FocusAccessibilityService : AccessibilityService() {
     @Volatile
     private var isScreenInteractive: Boolean = true
 
+    @Volatile
+    private var lastUnlockElapsedMs: Long = 0L
+
     private var lastPowerMenuDismissAtMs: Long = 0L
     private var lastPowerLockAtMs: Long = 0L
     private var lastShadeDismissAtMs: Long = 0L
@@ -45,9 +49,9 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastUninstallEscapeAtMs: Long = 0L
     private var lastUninstallLockAtMs: Long = 0L
     private var lastHomeEjectAtMs: Long = 0L
-    private var uninstallBurstCount: Int = 0
-    private var uninstallBurstWindowStartMs: Long = 0L
-    private var uninstallCooldownUntilMs: Long = 0L
+    private var lockBurstCount: Int = 0
+    private var lockBurstWindowStartMs: Long = 0L
+    private var lockCircuitBreakerUntilMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -57,6 +61,7 @@ class FocusAccessibilityService : AccessibilityService() {
         shieldOverlay = UninstallShieldOverlay(this)
         registerScreenReceiver()
 
+        lastConnectedElapsedMs = SystemClock.elapsedRealtime()
         _isConnected.value = true
         val container = (application as? FocusLockApp)?.container
         if (container != null) {
@@ -77,12 +82,17 @@ class FocusAccessibilityService : AccessibilityService() {
                         (application as? FocusLockApp)?.container?.blockingController?.dismissOverlayImmediate()
                     }
                     Intent.ACTION_SCREEN_ON -> isScreenInteractive = true
+                    Intent.ACTION_USER_PRESENT -> {
+                        isScreenInteractive = true
+                        lastUnlockElapsedMs = SystemClock.elapsedRealtime()
+                    }
                 }
             }
         }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         screenReceiver = receiver
@@ -123,15 +133,16 @@ class FocusAccessibilityService : AccessibilityService() {
         if (isWindowContent && !isSettingsPkg) return
 
         // 0. Standalone timed Uninstall / Device-Admin / Accessibility / Launcher-Uninstall guard
-        if (uninstallLocked && now >= uninstallCooldownUntilMs) {
+        if (uninstallLocked) {
             val activeRootPkg = rootInActiveWindow?.packageName?.toString()?.trim()
             if (activeRootPkg != packageName) {
                 val launcherPkgs = container.systemPackagesResolver.launcherPackages()
-                val isLauncherEvent = isWindowState && !isSettingsPkg && pkg in launcherPkgs
+                val isLauncherEvent = (isWindowState || isWindowsChanged) && !isSettingsPkg && pkg in launcherPkgs
 
                 if (isSettingsPkg || isLauncherEvent) {
                     if (cachedKeyguardManager?.isKeyguardLocked != true) {
                         val shouldScan = isWindowState ||
+                            isWindowsChanged ||
                             (isSettingsPkg && now - lastUninstallScanAtMs > TAMPER_SCAN_THROTTLE_MS)
 
                         if (shouldScan) {
@@ -216,7 +227,7 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         // 3. Targeted App Info / Uninstall / Accessibility Guard (active session)
-        val guardTamper = sessionStrict || prefs.blockSettingsInStrictMode
+        val guardTamper = prefs.blockSettingsInStrictMode
         if (guardTamper && isSettingsPkg) {
             if (isWindowState || now - lastTamperScanAtMs > TAMPER_SCAN_THROTTLE_MS) {
                 lastTamperScanAtMs = now
@@ -249,6 +260,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 val task = Runnable {
                     pendingCurtainHomeRunnable = null
                     if (isScreenInteractive && container.sessionCoordinator.isSessionActive()) {
+                        container.blockingController.markCurtainHomeExecuted()
                         ejectHomeThrottled(System.currentTimeMillis())
                     }
                 }
@@ -267,17 +279,6 @@ class FocusAccessibilityService : AccessibilityService() {
      *   eliminating unlock re-lock loops.
      */
     private fun triggerLoopFreeUninstallLock(now: Long, fromSettings: Boolean) {
-        if (now - uninstallBurstWindowStartMs > UNINSTALL_BURST_WINDOW_MS) {
-            uninstallBurstWindowStartMs = now
-            uninstallBurstCount = 0
-        }
-        uninstallBurstCount += 1
-        if (uninstallBurstCount > MAX_UNINSTALL_BURST) {
-            uninstallCooldownUntilMs = now + UNINSTALL_LOOP_COOLDOWN_MS
-            cancelPendingUninstallRunnables()
-            shieldOverlay?.hide()
-            return
-        }
 
         val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
         shieldOverlay?.show(
@@ -347,14 +348,27 @@ class FocusAccessibilityService : AccessibilityService() {
             }
 
             val nowMs = System.currentTimeMillis()
+            val justUnlocked = (SystemClock.elapsedRealtime() - lastUnlockElapsedMs) < UNLOCK_GRACE_MS
+            val circuitTripped = nowMs < lockCircuitBreakerUntilMs
             if (!tamperStillVisible &&
+                !justUnlocked &&
+                !circuitTripped &&
                 cachedPowerManager?.isInteractive == true &&
                 cachedKeyguardManager?.isKeyguardLocked != true &&
                 UninstallLockManager.isLocked(this, nowMs) &&
                 nowMs - lastUninstallLockAtMs > LOCK_COOLDOWN_MS
             ) {
-                lastUninstallLockAtMs = nowMs
-                DeviceAdminHelper.lockDeviceNowIfActive(this)
+                if (nowMs - lockBurstWindowStartMs > LOCK_BURST_WINDOW_MS) {
+                    lockBurstWindowStartMs = nowMs
+                    lockBurstCount = 0
+                }
+                lockBurstCount += 1
+                if (lockBurstCount > MAX_LOCKS_IN_BURST) {
+                    lockCircuitBreakerUntilMs = nowMs + LOCK_CIRCUIT_BREAKER_MS
+                } else {
+                    lastUninstallLockAtMs = nowMs
+                    DeviceAdminHelper.lockDeviceNowIfActive(this)
+                }
             }
 
             // Always hide shield cleanly so user can never be trapped on any OEM
@@ -418,6 +432,8 @@ class FocusAccessibilityService : AccessibilityService() {
             return false
         }
         return className.contains("NotificationShade", ignoreCase = true) ||
+            className.contains("NotificationPanel", ignoreCase = true) ||
+            className.contains("ControlCenter", ignoreCase = true) ||
             className.contains("QuickSettings", ignoreCase = true) ||
             className.contains("StatusBarWindow", ignoreCase = true) ||
             className.contains("QSPanel", ignoreCase = true)
@@ -457,20 +473,25 @@ class FocusAccessibilityService : AccessibilityService() {
     companion object {
         private const val POWER_DISMISS_COOLDOWN_MS = 60L
         private const val POWER_LOCK_COOLDOWN_MS = 1_200L
-        private const val ESCAPE_COOLDOWN_MS = 160L
-        private const val LOCK_COOLDOWN_MS = 1_500L
-        private const val OVERLAY_HOLD_MS = 2_200L
+        private const val ESCAPE_COOLDOWN_MS = 200L
+        private const val LOCK_COOLDOWN_MS = 8_000L
+        private const val LOCK_BURST_WINDOW_MS = 30_000L
+        private const val MAX_LOCKS_IN_BURST = 2
+        private const val LOCK_CIRCUIT_BREAKER_MS = 25_000L
+        private const val UNLOCK_GRACE_MS = 1_800L
+        private const val OVERLAY_HOLD_MS = 1_800L
         private const val UNINSTALL_HOME_DELAY_MS = 45L
-        private const val UNINSTALL_VERIFY_FIRST_MS = 150L
-        private const val UNINSTALL_VERIFY_STEP_MS = 75L
+        private const val UNINSTALL_VERIFY_FIRST_MS = 160L
+        private const val UNINSTALL_VERIFY_STEP_MS = 80L
         private const val MAX_SETTLE_ATTEMPTS = 6
         private const val SHADE_DISMISS_COOLDOWN_MS = 250L
-        private const val TAMPER_SCAN_THROTTLE_MS = 50L
+        private const val TAMPER_SCAN_THROTTLE_MS = 80L
         private const val HOME_EJECT_COOLDOWN_MS = 350L
         private const val CURTAIN_HOME_DELAY_MS = 180L
-        private const val UNINSTALL_BURST_WINDOW_MS = 6_000L
-        private const val MAX_UNINSTALL_BURST = 4
-        private const val UNINSTALL_LOOP_COOLDOWN_MS = 3_500L
+
+        @Volatile
+        var lastConnectedElapsedMs: Long = 0L
+            private set
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

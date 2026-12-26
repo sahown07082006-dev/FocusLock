@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -72,6 +73,15 @@ class BlockScreenActivity : ComponentActivity() {
                 val strings = FocusTheme.strings
                 val ss = strings.session
                 val c = strings.common
+                BackHandler {
+                    pendingHomeExit = true
+                    container.blockingController.dismissOverlay()
+                    val home = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                    }
+                    startActivity(home)
+                }
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = FocusTheme.palette.background,

@@ -134,9 +134,9 @@ fun RestrictedPermissionGuideSheet(
                 ) {
                     Text(
                         text = if (isBn) {
-                            "ফোনের সেটিংসে FocusLock ON দেখাচ্ছে কিন্তু সংযোগ বিচ্ছিন্ন। Accessibility খুলে FocusLock একবার OFF করুন, 2 সেকেন্ড অপেক্ষা করে আবার ON করুন।"
+                            "${oemGuidance.manufacturerName}-এর ব্যাকগ্রাউন্ড সিস্টেম FocusLock-কে থামিয়ে দিয়েছে, যদিও সেটিংসে সুইচটি এখনো ON দেখাচ্ছে।\n\n১) নিচে 'অ্যাক্সেসিবিলিটি খুলুন' ট্যাপ করে FocusLock একবার OFF করুন, 2 সেকেন্ড পর আবার ON করুন।\n২) বারবার বন্ধ হওয়া ঠেকাতে 'অটো-স্টার্ট / ব্যাটারি' থেকে ব্যাটারি No restrictions ও Autostart চালু করুন।"
                         } else {
-                            "FocusLock shows ON in Settings but is disconnected. Open Accessibility, turn FocusLock OFF, wait 2 seconds, and turn it back ON."
+                            "${oemGuidance.manufacturerName} paused FocusLock's background service, even though the toggle still looks ON in Settings.\n\n1) Tap Open Accessibility -> find FocusLock -> turn it OFF, wait 2 seconds, and turn it back ON.\n2) Tap Autostart / Battery below to set Battery to No restrictions and enable Autostart so it doesn't pause again."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = FocusTheme.palette.textPrimary,
@@ -150,6 +150,25 @@ fun RestrictedPermissionGuideSheet(
                         onOpenTargetSettings()
                     },
                 )
+                SecondaryActionButton(
+                    text = if (isBn) "অটো-স্টার্ট / ব্যাটারি সেটিংস" else "Autostart / Battery settings",
+                    onClick = {
+                        onDismiss()
+                        PermissionManager.openOemAutostartSettings(context)
+                    },
+                )
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = {
+                        onDismiss()
+                        PermissionManager.openAppInfoSettings(context)
+                    }) {
+                        Text(
+                            text = if (isBn) "App Info খুলুন" else "Open App Info",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FocusTheme.palette.textSecondary,
+                        )
+                    }
+                }
             } else if (isAndroid13Plus) {
                 Text(
                     text = if (isBn) {
