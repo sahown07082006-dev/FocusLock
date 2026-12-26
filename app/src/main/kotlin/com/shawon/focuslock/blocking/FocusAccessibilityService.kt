@@ -45,6 +45,9 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastUninstallEscapeAtMs: Long = 0L
     private var lastUninstallLockAtMs: Long = 0L
     private var lastHomeEjectAtMs: Long = 0L
+    private var uninstallBurstCount: Int = 0
+    private var uninstallBurstWindowStartMs: Long = 0L
+    private var uninstallCooldownUntilMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -120,27 +123,36 @@ class FocusAccessibilityService : AccessibilityService() {
         if (isWindowContent && !isSettingsPkg) return
 
         // 0. Standalone timed Uninstall / Device-Admin / Accessibility / Launcher-Uninstall guard
-        if (uninstallLocked) {
-            val isLauncherEvent = (isWindowState || isWindowsChanged) &&
-                !isSettingsPkg &&
-                pkg in container.systemPackagesResolver.launcherPackages()
+        if (uninstallLocked && now >= uninstallCooldownUntilMs) {
+            val activeRootPkg = rootInActiveWindow?.packageName?.toString()?.trim()
+            if (activeRootPkg != packageName) {
+                val launcherPkgs = container.systemPackagesResolver.launcherPackages()
+                val isLauncherEvent = isWindowState && !isSettingsPkg && pkg in launcherPkgs
 
-            if (isSettingsPkg || isLauncherEvent) {
-                if (cachedKeyguardManager?.isKeyguardLocked != true) {
-                    val shouldScan = isWindowState ||
-                        isWindowsChanged ||
-                        (isSettingsPkg && now - lastUninstallScanAtMs > TAMPER_SCAN_THROTTLE_MS)
+                if (isSettingsPkg || isLauncherEvent) {
+                    if (cachedKeyguardManager?.isKeyguardLocked != true) {
+                        val shouldScan = isWindowState ||
+                            (isSettingsPkg && now - lastUninstallScanAtMs > TAMPER_SCAN_THROTTLE_MS)
 
-                    if (shouldScan) {
-                        lastUninstallScanAtMs = now
-                        val hit = if (isSettingsPkg) {
-                            SettingsTamperDetector.isFocusLockUninstallProtectionScreen(rootInActiveWindow, windows)
-                        } else {
-                            SettingsTamperDetector.isLauncherUninstallConfirmationScreen(rootInActiveWindow, windows)
-                        }
-                        if (hit) {
-                            triggerLoopFreeUninstallLock(now, fromSettings = isSettingsPkg)
-                            return
+                        if (shouldScan) {
+                            lastUninstallScanAtMs = now
+                            val hit = if (isSettingsPkg) {
+                                SettingsTamperDetector.isFocusLockUninstallProtectionScreen(
+                                    rootInActiveWindow,
+                                    windows,
+                                    allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
+                                )
+                            } else {
+                                SettingsTamperDetector.isLauncherUninstallConfirmationScreen(
+                                    rootInActiveWindow,
+                                    windows,
+                                    allowedPackages = launcherPkgs,
+                                )
+                            }
+                            if (hit) {
+                                triggerLoopFreeUninstallLock(now, fromSettings = isSettingsPkg)
+                                return
+                            }
                         }
                     }
                 }
@@ -255,6 +267,18 @@ class FocusAccessibilityService : AccessibilityService() {
      *   eliminating unlock re-lock loops.
      */
     private fun triggerLoopFreeUninstallLock(now: Long, fromSettings: Boolean) {
+        if (now - uninstallBurstWindowStartMs > UNINSTALL_BURST_WINDOW_MS) {
+            uninstallBurstWindowStartMs = now
+            uninstallBurstCount = 0
+        }
+        uninstallBurstCount += 1
+        if (uninstallBurstCount > MAX_UNINSTALL_BURST) {
+            uninstallCooldownUntilMs = now + UNINSTALL_LOOP_COOLDOWN_MS
+            cancelPendingUninstallRunnables()
+            shieldOverlay?.hide()
+            return
+        }
+
         val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
         shieldOverlay?.show(
             title = ss.guardUninstallActive,
@@ -287,14 +311,23 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun scheduleLockWhenSettled(attempt: Int, fromSettings: Boolean, delayMs: Long) {
         val verifyTask = Runnable {
             val activePkg = rootInActiveWindow?.packageName?.toString()?.trim()
-            val stillInSettings = fromSettings && activePkg != null && activePkg in BlockDecisionEngine.SETTINGS_PACKAGES
+            val launcherPkgs = (application as? FocusLockApp)?.container?.systemPackagesResolver?.launcherPackages().orEmpty()
             val tamperStillVisible = if (fromSettings) {
-                stillInSettings || SettingsTamperDetector.isFocusLockUninstallProtectionScreen(rootInActiveWindow, windows)
+                SettingsTamperDetector.isFocusLockUninstallProtectionScreen(
+                    rootInActiveWindow,
+                    windows,
+                    allowedPackages = BlockDecisionEngine.SETTINGS_PACKAGES,
+                )
             } else {
-                SettingsTamperDetector.isLauncherUninstallConfirmationScreen(rootInActiveWindow, windows)
+                SettingsTamperDetector.isLauncherUninstallConfirmationScreen(
+                    rootInActiveWindow,
+                    windows,
+                    allowedPackages = launcherPkgs,
+                )
             }
+            val stillInGenericSettings = fromSettings && activePkg != null && activePkg in BlockDecisionEngine.SETTINGS_PACKAGES
 
-            if (tamperStillVisible && attempt < MAX_SETTLE_ATTEMPTS) {
+            if ((tamperStillVisible || (stillInGenericSettings && attempt < 2)) && attempt < MAX_SETTLE_ATTEMPTS) {
                 val ss = AppStringsProvider.get(this, (application as? FocusLockApp)?.container?.preferencesStore?.current()?.language ?: com.shawon.focuslock.domain.model.AppLanguage.SYSTEM).session
                 shieldOverlay?.show(
                     title = ss.guardUninstallActive,
@@ -304,7 +337,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 if (fromSettings) {
                     if (attempt == 0) performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_HOME)
-                    launchHomeIntentFallback()
+                    if (attempt <= 1) launchHomeIntentFallback()
                 } else {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     if (attempt >= 1) performGlobalAction(GLOBAL_ACTION_HOME)
@@ -321,17 +354,11 @@ class FocusAccessibilityService : AccessibilityService() {
                 nowMs - lastUninstallLockAtMs > LOCK_COOLDOWN_MS
             ) {
                 lastUninstallLockAtMs = nowMs
-                val locked = DeviceAdminHelper.lockDeviceNowIfActive(this)
-                if (locked) {
-                    mainHandler.postDelayed({ shieldOverlay?.hide() }, 220L)
-                    return@Runnable
-                }
+                DeviceAdminHelper.lockDeviceNowIfActive(this)
             }
 
-            // If Device Admin isn't active or screen couldn't settle yet, re-verify safely before hiding overlay
-            if (!tamperStillVisible) {
-                mainHandler.postDelayed({ shieldOverlay?.hide() }, 350L)
-            }
+            // Always hide shield cleanly so user can never be trapped on any OEM
+            mainHandler.postDelayed({ shieldOverlay?.hide() }, 240L)
         }
         pendingLockVerifyRunnable = verifyTask
         mainHandler.postDelayed(verifyTask, delayMs)
@@ -441,6 +468,9 @@ class FocusAccessibilityService : AccessibilityService() {
         private const val TAMPER_SCAN_THROTTLE_MS = 50L
         private const val HOME_EJECT_COOLDOWN_MS = 350L
         private const val CURTAIN_HOME_DELAY_MS = 180L
+        private const val UNINSTALL_BURST_WINDOW_MS = 6_000L
+        private const val MAX_UNINSTALL_BURST = 4
+        private const val UNINSTALL_LOOP_COOLDOWN_MS = 3_500L
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

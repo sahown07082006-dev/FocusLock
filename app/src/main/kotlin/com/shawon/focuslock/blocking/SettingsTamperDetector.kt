@@ -48,11 +48,14 @@ object SettingsTamperDetector {
     fun isFocusLockUninstallProtectionScreen(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
+        allowedPackages: Set<String>? = null,
     ): Boolean {
-        return evaluatePerWindow(rootInActiveWindow, windows) { snap ->
+        return evaluatePerWindow(rootInActiveWindow, windows, allowedPackages) { snap ->
             if (snap.anyContains("do you want to update") ||
                 snap.anyContains("update this app") ||
-                snap.anyContains("অ্যাপটি আপডেট")
+                snap.anyContains("অ্যাপটি আপডেট") ||
+                snap.anyContains("allow restricted settings") ||
+                snap.anyContains("restricted setting")
             ) {
                 return@evaluatePerWindow false
             }
@@ -67,8 +70,9 @@ object SettingsTamperDetector {
     fun isLauncherUninstallConfirmationScreen(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
+        allowedPackages: Set<String>? = null,
     ): Boolean {
-        return evaluatePerWindow(rootInActiveWindow, windows) { snap ->
+        return evaluatePerWindow(rootInActiveWindow, windows, allowedPackages) { snap ->
             snap.hasFocusLockIdentity && isUninstallDialogOnly(snap)
         }
     }
@@ -76,16 +80,22 @@ object SettingsTamperDetector {
     private inline fun evaluatePerWindow(
         rootInActiveWindow: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
+        allowedPackages: Set<String>? = null,
         predicate: (ScreenTextSnapshot) -> Boolean,
     ): Boolean {
         if (rootInActiveWindow != null) {
-            val activeSnap = collectTreeSnapshot(rootInActiveWindow)
-            if (predicate(activeSnap)) return true
+            val rootPkg = rootInActiveWindow.packageName?.toString()?.trim()
+            if (allowedPackages == null || (rootPkg != null && rootPkg in allowedPackages)) {
+                val activeSnap = collectTreeSnapshot(rootInActiveWindow)
+                if (predicate(activeSnap)) return true
+            }
         }
         if (windows != null) {
             for (window in windows) {
                 val root = try { window.root } catch (_: Exception) { null } ?: continue
                 if (root == rootInActiveWindow) continue
+                val rootPkg = root.packageName?.toString()?.trim()
+                if (allowedPackages != null && (rootPkg == null || rootPkg !in allowedPackages)) continue
                 val winSnap = collectTreeSnapshot(root)
                 if (predicate(winSnap)) return true
             }
@@ -94,6 +104,12 @@ object SettingsTamperDetector {
     }
 
     private fun isDeviceAdminDeactivateScreen(snap: ScreenTextSnapshot): Boolean {
+        if (snap.anyContains("activate this device admin") ||
+            snap.anyContains("activate device admin") ||
+            snap.anyEquals("activate")
+        ) {
+            return false
+        }
         val hasExplicitDeactivatePhrase = snap.anyContains("deactivate this device admin") ||
             snap.anyContains("deactivate device admin") ||
             snap.anyContains("deactivate & uninstall") ||
@@ -101,8 +117,6 @@ object SettingsTamperDetector {
             snap.anyContains("remove active admin") ||
             snap.anyContains("revoke device admin") ||
             snap.anyContains("canceling this admin") ||
-            snap.anyContains("this admin app") ||
-            snap.anyContains("allow this app to perform") ||
             snap.anyContains("নিষ্ক্রিয়")
 
         if (hasExplicitDeactivatePhrase) return true
@@ -178,7 +192,8 @@ object SettingsTamperDetector {
             return true
         }
 
-        val hasStopDialog = (snap.anyEquals("stop") || snap.anyEquals("turn off") || snap.anyEquals("ok") || snap.anyEquals("বন্ধ করুন")) &&
+        if (snap.anyEquals("allow") && snap.anyEquals("deny")) return false
+        val hasStopDialog = (snap.anyEquals("stop") || snap.anyEquals("turn off") || snap.anyEquals("বন্ধ করুন")) &&
             (snap.anyEquals("cancel") || snap.anyEquals("বাতিল"))
         if (hasStopDialog) return true
 
